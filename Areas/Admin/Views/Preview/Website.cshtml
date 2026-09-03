@@ -1,0 +1,35 @@
+@model Website
+@{
+    ViewData["Title"] = "Преглед на сайт";
+    var device = ViewBag.Device as string ?? "desktop";
+    var siteUrl = Url.Content($"/site/{Model.ClientAccount.Slug}");
+}
+
+<div class="hero">
+    <div>
+        <h1>@Model.ClientAccount.CompanyName</h1>
+        <p>@Model.Domain · @DisplayLabels.WebsiteStatusLabel(Model.Status) · шаблон @(Model.WebsiteTemplate?.Name ?? "по избор")</p>
+    </div>
+    <div class="hero-actions">
+        <a class="btn btn-light" asp-area="Admin" asp-controller="ClientCms" asp-action="Index" asp-route-clientId="@Model.ClientAccountId">Към клиентския CMS</a>
+        <a class="btn btn-primary" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Id">Визуален редактор</a>
+        <a class="btn btn-primary" href="@siteUrl" target="_blank">Отвори сайта</a>
+    </div>
+</div>
+
+<section class="card preview-studio">
+    <div class="preview-toolbar">
+        <div>
+            <strong>Responsive преглед</strong>
+            <small>Провери как изглежда сайтът на десктоп, таблет и телефон.</small>
+        </div>
+        <div class="device-switch">
+            <a class="@(device == "desktop" ? "active" : "")" asp-action="Website" asp-route-id="@Model.Id" asp-route-device="desktop">Десктоп</a>
+            <a class="@(device == "tablet" ? "active" : "")" asp-action="Website" asp-route-id="@Model.Id" asp-route-device="tablet">Таблет</a>
+            <a class="@(device == "mobile" ? "active" : "")" asp-action="Website" asp-route-id="@Model.Id" asp-route-device="mobile">Мобилен</a>
+        </div>
+    </div>
+    <div class="device-frame @device">
+        <iframe src="@siteUrl" title="Преглед на @Model.ClientAccount.CompanyName"></iframe>
+    </div>
+</section>

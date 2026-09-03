@@ -1,0 +1,66 @@
+@model List<Website>
+@{ ViewData["Title"] = "Сайтове"; }
+
+<div class="hero">
+    <div><h1>Създадени сайтове</h1><p>Оттук се отварят всички активни, тестови и подготвяни сайтове. Може да влезете в CMS, да видите публичната версия или да проверите мобилен/таблет/десктоп изглед.</p></div>
+    <a class="btn btn-primary" asp-area="Admin" asp-controller="ClientCms" asp-action="Index">+ Нов клиентски CMS</a>
+</div>
+
+<section class="card">
+    <form class="filters" method="get">
+        <input class="input" type="search" name="q" value="@ViewBag.Query" placeholder="Търси по институция, сайт или домейн..." />
+        <select class="input" name="status">
+            <option value="">Всички статуси</option>
+            @foreach (var status in Enum.GetValues<WebsiteStatus>())
+            {
+                <option value="@status" selected="@(ViewBag.Status?.ToString() == status.ToString() ? "selected" : null)">@DisplayLabels.WebsiteStatusLabel(status)</option>
+            }
+        </select>
+        <button class="btn btn-light">Филтър</button>
+    </form>
+
+    <div class="table-wrap">
+        <table class="websites-table">
+            <thead><tr><th>Сайт</th><th>Институция</th><th>Шаблон</th><th>Статус</th><th>Uptime</th><th>Проверка</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var site in Model)
+            {
+                <tr>
+                    <td><strong>@site.Name</strong><small>@(string.IsNullOrWhiteSpace(site.Domain) ? "няма домейн" : site.Domain)</small></td>
+                    <td>@site.ClientAccount.CompanyName<small>@site.ClientAccount.ContactEmail</small></td>
+                    <td>@(site.WebsiteTemplate?.Name ?? "по избор")<small>@(site.WebsiteTemplate?.Industry ?? "")</small></td>
+                    <td><span class="pill">@DisplayLabels.WebsiteStatusLabel(site.Status)</span>@if (!string.IsNullOrWhiteSpace(site.PendingArchiveAction)) { <span class="approval-pending-badge">Чака @(site.PendingArchiveAction == "Delete" ? "изтриване" : "архивиране")</span> }</td>
+                    <td>@site.UptimePercent%</td>
+                    <td>@(site.LastScanAtUtc?.ToLocalTime().ToString("g") ?? "няма")</td>
+                    <td>
+                        <div class="table-actions">
+                            <a class="btn btn-primary btn-sm" asp-action="Dossier" asp-route-id="@site.Id">Досие</a>
+                            <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@site.Id">Визуално</a>
+                            <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="ClientCms" asp-action="Index" asp-route-clientId="@site.ClientAccountId">CMS</a>
+                            <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Migration" asp-action="Index" asp-route-websiteId="@site.Id">Миграция</a>
+                            <a class="btn btn-light btn-sm" asp-action="Edit" asp-route-id="@site.Id">Редакция</a>
+                            <a class="btn btn-light btn-sm" href="/site/@site.ClientAccount.Slug" target="_blank">Отвори</a>
+                            <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@site.Id" asp-route-device="desktop">Десктоп</a>
+                            <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@site.Id" asp-route-device="tablet">Таблет</a>
+                            <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@site.Id" asp-route-device="mobile">Мобилен</a>
+                            @if (string.IsNullOrWhiteSpace(site.PendingArchiveAction))
+                            {
+                                <form asp-action="Archive" method="post"><input type="hidden" name="id" value="@site.Id" /><button class="btn btn-light btn-sm">Заяви архив</button></form>
+                                <form asp-action="Delete" method="post" onsubmit="return confirm('Ще бъде изпратено искане до друг супер админ. Продължавате ли?')"><input type="hidden" name="id" value="@site.Id" /><button class="btn btn-light btn-sm danger-text">Заяви изтриване</button></form>
+                            }
+                            else
+                            {
+                                <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Archive" asp-action="Index">Чака одобрение</a>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+            @if (!Model.Any())
+            {
+                <tr><td colspan="7"><div class="empty">Още няма създадени сайтове.</div></td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>

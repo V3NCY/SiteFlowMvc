@@ -1,0 +1,53 @@
+@model List<MediaAsset>
+@{
+    ViewData["Title"] = "Галерия";
+    var canEdit = ViewBag.CanEdit as bool? ?? true;
+}
+
+<div class="hero">
+    <div><h1>Галерия</h1><p>Качвайте снимки, видеа, PDF и работни файлове за сайта.</p></div>
+    @if (canEdit)
+    {
+        <form asp-action="Upload" method="post" enctype="multipart/form-data" class="upload-inline">
+            <input class="input" name="folder" placeholder="Папка, напр. Събития" />
+            <input class="input" type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.gif,.svg,.mp4,.webm,.mov,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip" required />
+            <button class="btn btn-primary">Качи файл</button>
+        </form>
+    }
+</div>
+
+<div class="media-grid gallery-grid">
+@foreach (var item in Model)
+{
+    var isImage = item.ContentType.StartsWith("image") || item.Url.EndsWith(".jpg") || item.Url.EndsWith(".jpeg") || item.Url.EndsWith(".png") || item.Url.EndsWith(".webp") || item.Url.EndsWith(".gif") || item.Url.EndsWith(".svg");
+    var isVideo = item.ContentType.StartsWith("video") || item.Url.EndsWith(".mp4") || item.Url.EndsWith(".webm") || item.Url.EndsWith(".mov");
+    <article class="media-card gallery-card">
+        @if (isImage)
+        {
+            <img class="media-thumb large" src="@item.Url" alt="@item.FileName" />
+        }
+        else if (isVideo)
+        {
+            <video class="media-thumb large" src="@item.Url" controls></video>
+        }
+        else
+        {
+            <div class="media-icon large">📄</div>
+        }
+        <strong>@item.FileName</strong>
+        <small>@item.Folder · @Math.Round(item.SizeBytes / 1024d, 0) KB · @item.ContentType</small>
+        @if (canEdit) { <form asp-action="UpdateMetadata" method="post" class="media-meta-form"><input type="hidden" name="id" value="@item.Id" /><input class="input" name="folder" value="@item.Folder" placeholder="Папка" /><input class="input" name="tags" value="@item.Tags" placeholder="Тагове" /><input class="input" name="altText" value="@item.AltText" placeholder="Описание на изображението" /><button class="btn btn-light btn-sm">Запази данните</button></form> }
+        <div class="actions">
+            <a class="btn btn-light btn-sm" href="@item.Url" target="_blank">Отвори ↗</a>
+            @if (canEdit)
+            {
+                <form asp-action="Delete" method="post" onsubmit="return confirm('Да премахнем ли файла от галерията?')"><input type="hidden" name="id" value="@item.Id" /><button class="btn btn-light btn-sm danger-text">Премахни</button></form>
+            }
+        </div>
+    </article>
+}
+@if (!Model.Any())
+{
+    <div class="empty">Още няма качени файлове.</div>
+}
+</div>

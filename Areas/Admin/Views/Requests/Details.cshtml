@@ -1,0 +1,194 @@
+@model WebsiteRequest
+@{
+    ViewData["Title"] = $"Заявка REQ-{Model.Id:0000}";
+    var staff = ViewBag.Staff as IList<ApplicationUser> ?? new List<ApplicationUser>();
+    var currentUserId = ViewBag.CurrentUserId as string;
+    var ownerClass = DisplayLabels.OwnerColorClass(Model.AssignedToUser);
+    var requestTasks = ViewBag.RequestTasks as List<TeamOrder> ?? new List<TeamOrder>();
+    var customMarker = $"REQ-{Model.Id:0000}:CUSTOM:";
+    var actionItems = requestTasks.Where(x => x.Notes.Contains(customMarker)).ToList();
+    var openActionItems = actionItems.Count(x => x.Status != WorkStatus.Done);
+    var nextStatus = ViewBag.NextStatus as RequestStatus?;
+    var linkedWebsite = ViewBag.LinkedWebsite as Website;
+    var canProvisionTestSite = ViewBag.CanProvisionTestSite is true;
+    var suggestedTestDomain = ViewBag.SuggestedTestDomain as string ?? $"req-{Model.Id:0000}-test.siteflow.local";
+    var mainFlow = new[] { RequestStatus.Waiting, RequestStatus.InContact, RequestStatus.ForAdmin, RequestStatus.ForDesigner, RequestStatus.NeedsReview, RequestStatus.QA, RequestStatus.Online };
+    var currentFlowIndex = Array.IndexOf(mainFlow, Model.Status);
+}
+<div class="hero"><div><h1>@Model.CompanyName</h1><p>@Model.Email · @(string.IsNullOrWhiteSpace(Model.Phone) ? "без телефон" : Model.Phone) · подадена @Model.CreatedAtUtc.ToLocalTime().ToString("g")</p></div><div class="hero-actions">@if (nextStatus.HasValue && Model.Status != RequestStatus.ForAdmin && !string.IsNullOrWhiteSpace(Model.AssignedToUserId)) { <form asp-action="Advance" method="post"><input type="hidden" name="id" value="@Model.Id" /><button class="btn btn-primary">Следващ етап: @DisplayLabels.RequestStatusLabel(nextStatus.Value)</button></form> }<a class="btn btn-light" asp-action="Edit" asp-route-id="@Model.Id">Редакция</a><a class="btn btn-light" asp-action="Index">← Назад</a></div></div>
+
+<section class="card request-workflow request-flow-track">
+    @for (var index = 0; index < mainFlow.Length; index++)
+    {
+        var status = mainFlow[index];
+        var stepClass = currentFlowIndex >= 0 && index < currentFlowIndex ? "complete" : Model.Status == status ? "active" : "future";
+        <div class="workflow-step @stepClass">
+            <span>@(stepClass == "complete" ? "✓" : (index + 1).ToString())</span>
+            <strong>@DisplayLabels.RequestStatusLabel(status)</strong>
+            <small>@DisplayLabels.RequestStatusDescription(status)</small>
+        </div>
+    }
+</section>
+
+@if (Model.Status is RequestStatus.Error or RequestStatus.NeedsAttention or RequestStatus.Denied)
+{
+    <div class="request-exception-state @DisplayLabels.RequestStatusClass(Model.Status)"><strong>@DisplayLabels.RequestStatusLabel(Model.Status)</strong><span>@DisplayLabels.RequestStatusDescription(Model.Status)</span></div>
+}
+
+@if (Model.NeedsDomainHelp)
+{
+    <div class="domain-help-alert"><strong>Клиентът има нужда от помощ за домейна</strong><span>Call Center трябва да поеме заявката и да уточни необходимото. Проверка за доставчик и трансфер се прави вътрешно на по-късен етап.</span></div>
+}
+
+@if (Model.Status == RequestStatus.ForAdmin || linkedWebsite is not null)
+{
+    <section class="card test-site-handoff @(linkedWebsite is null ? "pending" : "ready")">
+        <div class="test-site-handoff-head">
+            <div class="test-site-handoff-icon">@(linkedWebsite is null ? "01" : "✓")</div>
+            <div>
+                <span class="test-site-kicker">Техническа среда</span>
+                <h3>@(linkedWebsite is null ? "Създаване на тестов сайт" : "Тестовият сайт е готов за работа")</h3>
+                <p>@(linkedWebsite is null ? "Системният админ подготвя отделен адрес, начални страници и редактор." : $"{linkedWebsite.Domain} · AI мониторингът е изключен до публикуването.")</p>
+            </div>
+            @if (linkedWebsite is not null)
+            {
+                <span class="test-site-state">Готов за дизайнер</span>
+            }
+        </div>
+
+        @if (linkedWebsite is null)
+        {
+            @if (canProvisionTestSite)
+            {
+                <form asp-action="ProvisionTestSite" method="post" class="test-site-provision-form">
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <div><label>Тестов домейн</label><input class="input" name="testDomain" value="@suggestedTestDomain" aria-label="Тестов домейн" /></div>
+                    <div class="test-site-provision-summary"><strong>@(Model.WebsiteTemplate?.Name ?? "Шаблонът ще се избере в редактора")</strong><span>Начало · За институцията · Контакти</span></div>
+                    <button class="btn btn-primary">Създай и предай на дизайнер</button>
+                </form>
+            }
+            else
+            {
+                <div class="test-site-waiting"><strong>Чака системния администратор</strong><span>След създаването заявката автоматично ще се появи при дизайнера.</span></div>
+            }
+        }
+        else
+        {
+            <div class="test-site-actions">
+                <div><small>Работен адрес</small><strong>@linkedWebsite.Domain</strong></div>
+                <a class="btn btn-light" asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@linkedWebsite.Id">Преглед по устройства</a>
+                <a class="btn btn-light" href="/site/@linkedWebsite.ClientAccount.Slug" target="_blank">Отвори сайта</a>
+                <a class="btn btn-primary" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@linkedWebsite.Id">Започни дизайн</a>
+            </div>
+        }
+    </section>
+}
+
+<section class="card request-action-center">
+    <div class="card-head">
+        <div><h3>Уточнения и действия</h3><small>Всичко поискано от клиента или нужно от екипа се записва тук и влиза в „Задачи на екипа“.</small></div>
+        <div class="request-readiness @(openActionItems == 0 ? "ready" : "pending")"><strong>@(openActionItems == 0 ? "Готово" : openActionItems.ToString())</strong><span>@(openActionItems == 0 ? "няма отворени уточнения" : "незавършени уточнения")</span></div>
+    </div>
+    <div class="request-action-layout">
+        <div class="request-action-list">
+            @foreach (var item in actionItems)
+            {
+                <article class="request-action-item @DisplayLabels.WorkStatusClass(item.Status)">
+                    <div class="request-action-state"><i></i><span>@DisplayLabels.WorkStatusLabel(item.Status)</span></div>
+                    <div><strong>@item.Title</strong><p>@ActionDetails(item.Notes)</p><small>@(item.AssignedToUser?.DisplayName ?? "Няма отговорник") · @(item.DueAtUtc?.ToLocalTime().ToString("dd.MM, HH:mm") ?? "без срок") · @DisplayLabels.WorkPriorityLabel(item.Priority) приоритет</small></div>
+                    <form asp-action="UpdateActionItem" method="post">
+                        <input type="hidden" name="requestId" value="@Model.Id" />
+                        <input type="hidden" name="taskId" value="@item.Id" />
+                        <select class="input" name="status">
+                            @foreach (var status in Enum.GetValues<WorkStatus>()) { <option value="@status" selected="@(item.Status == status ? "selected" : null)">@DisplayLabels.WorkStatusLabel(status)</option> }
+                        </select>
+                        <button class="btn btn-light btn-sm">Обнови</button>
+                        <button class="btn btn-light btn-sm danger-text" type="submit" formaction="@Url.Action("DeleteActionItem", "Requests", new { area = "Admin" })" onclick="return confirm('Да премахна ли това уточнение?')">Изтрий</button>
+                    </form>
+                </article>
+            }
+            @if (!actionItems.Any()) { <div class="empty request-action-empty">Няма добавени уточнения. При нужда запишете какво чакаме от клиента или кой трябва да го извърши.</div> }
+        </div>
+        <form asp-action="AddActionItem" method="post" class="request-action-form">
+            <input type="hidden" name="requestId" value="@Model.Id" />
+            <h4>Добави уточнение или задача</h4>
+            <label>Какво трябва да се направи?</label><input class="input" name="title" placeholder="Напр. Клиентът да изпрати снимки за галерията" required />
+            <label>Подробности</label><textarea class="input" name="details" rows="3" placeholder="Какво очакваме, от кого и защо..."></textarea>
+            <div class="request-action-form-grid">
+                <div><label>Отговорник</label><select class="input" name="assignedToUserId"><option value="@currentUserId">Аз ще го поема</option>@foreach (var user in staff.Where(x => x.Id != currentUserId)) { <option value="@user.Id">@user.DisplayName — @user.Department</option> }</select></div>
+                <div><label>Приоритет</label><select class="input" name="priority">@foreach (var priority in Enum.GetValues<WorkPriority>()) { <option value="@priority">@DisplayLabels.WorkPriorityLabel(priority)</option> }</select></div>
+            </div>
+            <label>Срок</label><input class="input" type="datetime-local" name="dueAt" />
+            <button class="btn btn-primary">Добави към задачите</button>
+        </form>
+    </div>
+    @if (nextStatus == RequestStatus.Online)
+    {
+        <div class="online-gate @(openActionItems == 0 ? "ready" : "blocked")">
+            <strong>@(openActionItems == 0 ? "Готово за публикуване" : "Онлайн е блокиран")</strong>
+            <span>@(openActionItems == 0 ? "QA може да премести заявката в Онлайн. Сайтът ще включи мониторинга автоматично." : "Завършете всички уточнения преди финалното публикуване.")</span>
+        </div>
+    }
+</section>
+
+<div class="grid two">
+    <section class="card">
+        <h3>Бриф за сайта</h3>
+        <div class="detail-grid"><div><small>Тип сайт</small><strong>@Model.WebsiteType</strong></div><div><small>Код по НЕИСПУО</small><strong>@(string.IsNullOrWhiteSpace(Model.NeispuoCode) ? "—" : Model.NeispuoCode)</strong></div><div><small>Шаблон</small><strong>@(Model.WebsiteTemplate?.Name ?? "Не е избран")</strong></div><div><small>Избор за домейн</small><strong>@Model.DomainChoice</strong></div><div><small>Домейн</small><strong>@(Model.DomainName == "" ? "—" : Model.DomainName)</strong></div><div><small>Езици</small><strong>@Model.Languages</strong></div><div><small>Статус</small><strong>@DisplayLabels.RequestStatusLabel(Model.Status)</strong></div></div>
+        <h4>Бележки от клиента</h4><p class="muted-text">@(!string.IsNullOrWhiteSpace(Model.Notes) ? Model.Notes : "Няма допълнителни бележки.")</p>
+        @if (Model.WebsiteTemplate is not null)
+        {
+            var previewUrl = string.IsNullOrWhiteSpace(Model.WebsiteTemplate.PreviewUrl) ? Url.Content($"/template-preview/{Model.WebsiteTemplate.Slug}") : Model.WebsiteTemplate.PreviewUrl;
+            <div class="actions"><a class="btn btn-light" href="@previewUrl" target="_blank">Виж избрания шаблон</a><a class="btn btn-light" asp-area="Admin" asp-controller="Templates" asp-action="Edit" asp-route-id="@Model.WebsiteTemplateId" target="_blank">Редактирай шаблона</a></div>
+        }
+    </section>
+    <section class="card request-owner-panel @ownerClass">
+        <h3>Контакт и отговорност</h3>
+        <div class="request-owner-hero">
+            <span class="owner-chip @ownerClass">@(Model.AssignedToUser?.DisplayName ?? "Непоета")</span>
+            @if (string.IsNullOrWhiteSpace(Model.AssignedToUserId))
+            {
+                <form asp-action="Take" method="post">
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <input type="hidden" name="returnUrl" value="@Context.Request.Path@Context.Request.QueryString" />
+                    <button class="btn btn-primary btn-sm">Поеми заявката</button>
+                </form>
+            }
+        </div>
+        <div class="detail-grid single"><div><small>Контактно лице</small><strong>@(string.IsNullOrWhiteSpace(Model.ContactName) ? "—" : Model.ContactName)</strong></div><div><small>Имейл</small><strong>@Model.Email</strong></div><div><small>Телефон</small><strong>@(string.IsNullOrWhiteSpace(Model.Phone) ? "—" : Model.Phone)</strong></div><div><small>Екип</small><strong>@(Model.AssignedToUser?.Department ?? "чака поемане")</strong></div></div>
+        <div class="notice">@DisplayLabels.RequestStatusDescription(Model.Status)</div>
+        @if (linkedWebsite is not null) { <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Websites" asp-action="Dossier" asp-route-id="@linkedWebsite.Id">Отвори клиентското досие</a> }
+    </section>
+    <section class="card">
+        <h3>Вътрешна обработка</h3>
+        <form asp-action="Update" method="post" class="form-stack">
+            <input type="hidden" name="id" value="@Model.Id" />
+            <label>Статус</label><select class="input" name="status">@foreach (var status in Enum.GetValues<RequestStatus>()) { <option value="@status" selected="@(Model.Status == status ? "selected" : null)">@DisplayLabels.RequestStatusLabel(status)</option> }</select>
+            <label>Отговорник от екипа</label><select class="input" name="assignedToUserId"><option value="">Непоета</option>@foreach (var user in staff) { <option value="@user.Id" selected="@(Model.AssignedToUserId == user.Id ? "selected" : null)">@user.DisplayName — @user.Department — @user.JobTitle</option> }</select>
+            <button class="btn btn-primary">Запази заявката</button>
+        </form>
+    </section>
+    <section class="card danger-zone">
+        <h3>Архивиране и изтриване</h3>
+        @if (!string.IsNullOrWhiteSpace(Model.PendingArchiveAction))
+        {
+            <div class="approval-waiting"><strong>Чака одобрение за @(Model.PendingArchiveAction == "Delete" ? "изтриване" : "архивиране")</strong><span>@Model.ArchiveReason · заявено @(Model.ArchiveRequestedAtUtc?.ToLocalTime().ToString("g") ?? "—")</span><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Archive" asp-action="Index">Към одобренията</a></div>
+        }
+        else
+        {
+            <p class="muted-text">Действието няма да се изпълни веднага. Друг супер админ трябва да го одобри.</p>
+            <form asp-action="Archive" method="post" class="inline-form"><input type="hidden" name="id" value="@Model.Id" /><input class="input" name="reason" placeholder="Причина за архивиране" required /><button class="btn btn-light">Заяви архивиране</button></form>
+            <form asp-action="Delete" method="post" class="inline-form" onsubmit="return confirm('Ще бъде изпратено искане до друг супер админ. Продължавате ли?')"><input type="hidden" name="id" value="@Model.Id" /><input class="input" name="reason" placeholder="Причина за изтриване" required /><button class="btn btn-light danger-text">Заяви изтриване</button></form>
+        }
+    </section>
+</div>
+
+@functions {
+    private static string ActionDetails(string notes)
+    {
+        var separator = notes.IndexOf(" · ", StringComparison.Ordinal);
+        if (separator < 0 || separator + 3 >= notes.Length) return "Няма допълнителни подробности.";
+        var details = notes[(separator + 3)..].Trim();
+        return string.IsNullOrWhiteSpace(details) ? "Няма допълнителни подробности." : details;
+    }
+}

@@ -1,0 +1,59 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var title = ViewData["Title"]?.ToString() ?? "My Website";
+}
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@title — SiteFlow портал</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="client-shell">
+    <aside class="sidebar client-sidebar" id="sidebar">
+        <a class="brand" asp-area="Client" asp-controller="Dashboard" asp-action="Index"><span class="brand-mark">SF</span><span><strong>Моят сайт</strong><small>Портал за управление</small></span></a>
+        <div class="sidebar-scroll">
+        <div class="nav-label">Съдържание</div>
+        <nav class="nav">
+            <a class="nav-link @(controller == "Dashboard" ? "active" : "")" asp-area="Client" asp-controller="Dashboard" asp-action="Index"><span>⌂</span>Начало</a>
+            <a class="nav-link @(controller == "Builder" ? "active" : "")" asp-area="Client" asp-controller="Builder" asp-action="Edit"><span>✦</span>Визуален редактор</a>
+            <a class="nav-link @(controller == "Pages" ? "active" : "")" asp-area="Client" asp-controller="Pages" asp-action="Index"><span>📄</span>Страници</a>
+        </nav>
+        <div class="nav-label">Публикуване</div>
+        <nav class="nav">
+            <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] != "Event" && Context.Request.Query["type"] != "Document" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="News"><span>▤</span>Новини</a>
+            <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] == "Event" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Event"><span>◷</span>Събития</a>
+            <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] == "Document" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Document"><span>▧</span>Документи</a>
+            <a class="nav-link @(controller == "Media" ? "active" : "")" asp-area="Client" asp-controller="Media" asp-action="Index"><span>▦</span>Галерия</a>
+            <a class="nav-link @(controller == "Forms" ? "active" : "")" asp-area="Client" asp-controller="Forms" asp-action="Index"><span>📝</span>Запитвания</a>
+            <a class="nav-link @(controller == "Seo" ? "active" : "")" asp-area="Client" asp-controller="Seo" asp-action="Index"><span>🔎</span>SEO</a>
+        </nav>
+        <div class="nav-label">Сайт</div>
+        <nav class="nav">
+            <a class="nav-link website-view-link" asp-area="Client" asp-controller="Website" asp-action="ViewSite" target="_blank" rel="noopener"><span>↗</span><strong>Виж сайта</strong></a>
+            <a class="nav-link @(controller == "Users" ? "active" : "")" asp-area="Client" asp-controller="Users" asp-action="Index"><span>👥</span>Потребители</a>
+            <a class="nav-link @(controller == "Settings" ? "active" : "")" asp-area="Client" asp-controller="Settings" asp-action="Index"><span>⚙</span>Настройки</a>
+        </nav>
+        </div>
+        <div class="sidebar-user"><div class="avatar">C</div><div><strong>@User.Identity?.Name</strong><small>Клиентски акаунт</small></div></div>
+    </aside>
+    <main class="main">
+        <header class="topbar">
+            <button type="button" class="icon-button mobile-only" onclick="toggleSidebar()">☰</button>
+            <div><h2>@title</h2><span>Управление на сайта</span></div>
+            <div class="top-actions">
+                <a class="btn btn-primary btn-sm client-view-site-button" asp-area="Client" asp-controller="Builder" asp-action="Edit">Редактирай сайта</a>
+                <span class="system-online"><i></i> Сайтът е защитен</span>
+                <form asp-area="" asp-controller="Account" asp-action="Logout" method="post"><button class="btn btn-light" type="submit">Изход</button></form>
+            </div>
+        </header>
+        <div class="page">
+            @if (TempData["Toast"] is string toast) { <div class="alert success">@toast</div> }
+            @RenderBody()
+        </div>
+    </main>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

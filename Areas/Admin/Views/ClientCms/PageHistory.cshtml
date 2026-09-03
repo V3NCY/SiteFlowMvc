@@ -1,0 +1,7 @@
+@model List<CmsPageRevision>
+@{
+    var historyPage = ViewBag.Page as CmsPage;
+    ViewData["Title"] = $"История: {historyPage?.Title}";
+}
+<div class="hero"><div><h1>История на версиите</h1><p>@historyPage?.Title · всяко записване пази предишното съдържание.</p></div><div class="hero-actions"><a class="btn btn-primary" asp-action="EditPage" asp-route-id="@historyPage?.Id">Редактирай</a><a class="btn btn-light" asp-action="Index" asp-route-clientId="@historyPage?.Website.ClientAccountId">← Клиентски CMS</a></div></div>
+<section class="card"><div class="revision-list">@foreach (var revision in Model) { <article><div><span class="pill">@revision.Action</span><strong>@revision.Title</strong><small>@revision.CreatedAtUtc.ToLocalTime().ToString("g") · @(revision.Language == "en" ? "АЕ" : "БГ") · @revision.Status</small></div><form asp-action="RestoreRevision" method="post" onsubmit="return confirm('Да възстановя ли тази версия? Текущата версия също ще бъде запазена.')"><input type="hidden" name="id" value="@revision.Id" /><button class="btn btn-light btn-sm">Възстанови</button></form></article> }@if (!Model.Any()) { <div class="empty">Все още няма предишни версии.</div> }</div></section>

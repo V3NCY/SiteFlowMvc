@@ -1,0 +1,33 @@
+@model Website
+@{
+    ViewData["Title"] = "Редакция на сайт";
+    var templates = ViewBag.Templates as List<WebsiteTemplate> ?? new List<WebsiteTemplate>();
+}
+
+<div class="hero">
+    <div><h1>Редакция: @Model.Name</h1><p>@Model.ClientAccount.CompanyName · @(string.IsNullOrWhiteSpace(Model.Domain) ? "няма домейн" : Model.Domain)</p></div>
+    <div class="hero-actions"><a class="btn btn-light" asp-action="Index">← Назад</a><a class="btn btn-light" asp-action="Dossier" asp-route-id="@Model.Id">Досие</a><a class="btn btn-light" asp-area="Admin" asp-controller="ClientCms" asp-action="Index" asp-route-clientId="@Model.ClientAccountId">CMS</a><a class="btn btn-primary" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Id">Визуален редактор</a></div>
+</div>
+
+<section class="card narrow">
+    <form asp-action="Edit" method="post" class="form-grid">
+        <input type="hidden" name="id" value="@Model.Id" />
+        <div><label>Име на сайта</label><input class="input" name="name" value="@Model.Name" required /></div>
+        <div><label>Домейн</label><input class="input" name="domain" value="@Model.Domain" placeholder="example.bg" /></div>
+        <div><label>Шаблон</label><select class="input" name="websiteTemplateId"><option value="">Без шаблон / custom</option>@foreach (var template in templates) { <option value="@template.Id" selected="@(Model.WebsiteTemplateId == template.Id ? "selected" : null)">@template.Name — @template.Industry</option> }</select></div>
+        <div><label>Статус</label><select class="input" name="status">@foreach (var status in Enum.GetValues<WebsiteStatus>()) { <option value="@status" selected="@(Model.Status == status ? "selected" : null)">@DisplayLabels.WebsiteStatusLabel(status)</option> }</select></div>
+        <div><label>Език</label><input class="input" name="defaultLanguage" value="@Model.DefaultLanguage" /></div>
+        <div><label>Режим редакция</label><select class="input" name="clientEditingMode"><option value="Safe" selected="@(Model.ClientEditingMode == "Safe" ? "selected" : null)">Защитен</option><option value="Advanced" selected="@(Model.ClientEditingMode == "Advanced" ? "selected" : null)">Разширен</option></select></div>
+        <div class="checkbox-row"><label><input type="checkbox" name="maintenanceMode" value="true" checked="@(Model.MaintenanceMode ? "checked" : null)" /> Режим поддръжка</label></div>
+        <div class="checkbox-row"><label><input type="checkbox" name="isMonitoringEnabled" value="true" checked="@(Model.IsMonitoringEnabled ? "checked" : null)" /> Мониторинг активен</label></div>
+        <div class="full"><button class="btn btn-primary">Запази сайта</button></div>
+    </form>
+</section>
+
+<section class="card narrow top-gap danger-zone">
+    <div class="card-head"><div><h3>Архивиране и изтриване</h3><small>Записът няма да се махне физически. Ще бъде видим само в скрития архив за super/sys admin.</small></div></div>
+    <div class="archive-actions">
+        <form asp-action="Archive" method="post" class="inline-form"><input type="hidden" name="id" value="@Model.Id" /><input class="input" name="reason" placeholder="Причина за архивиране" /><button class="btn btn-light">Архивирай</button></form>
+        <form asp-action="Delete" method="post" class="inline-form" onsubmit="return confirm('Сайтът ще бъде скрит от активните списъци и преместен в архив. Продължавате ли?')"><input type="hidden" name="id" value="@Model.Id" /><input class="input" name="reason" placeholder="Причина за изтриване" /><button class="btn btn-light danger-text">Изтрий</button></form>
+    </div>
+</section>

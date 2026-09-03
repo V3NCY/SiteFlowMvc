@@ -1,0 +1,123 @@
+@model ContentHubViewModel
+@{
+    var labels = Model.Type switch
+    {
+        "Event" => (Title: "Събития", Singular: "събитие", New: "Ново събитие", Empty: "Няма добавени събития"),
+        "Document" => (Title: "Документи", Singular: "документ", New: "Нов документ", Empty: "Няма добавени документи"),
+        _ => (Title: "Новини", Singular: "новина", New: "Нова новина", Empty: "Няма добавени новини")
+    };
+    ViewData["Title"] = labels.Title;
+    var item = Model.EditingItem ?? new PortalContentItem { Type = Model.Type, Status = ContentStatus.Draft };
+    var publicPath = Model.Type == "Event" ? "subitia" : Model.Type == "Document" ? "dokumenti" : "novini";
+}
+
+<div class="client-content-hero">
+    <div><span>Съдържание на сайта</span><h1>@labels.Title</h1><p>Управлявайте всичко от черновата до публикуването.</p></div>
+    <div class="hero-actions">
+        <a class="btn btn-light" href="/site/@Model.Client.Slug/@publicPath" target="_blank">Преглед в сайта</a>
+        @if (Model.CanEdit) { <a class="btn btn-primary" asp-action="Index" asp-route-type="@Model.Type">+ @labels.New</a> }
+    </div>
+</div>
+
+<nav class="content-module-tabs" aria-label="Модули за съдържание">
+    <a class="@(Model.Type == "News" ? "active news" : "")" asp-action="Index" asp-route-type="News"><span>▤</span><div><strong>Новини</strong><small>@Model.NewsCount записа</small></div></a>
+    <a class="@(Model.Type == "Event" ? "active events" : "")" asp-action="Index" asp-route-type="Event"><span>◷</span><div><strong>Събития</strong><small>@Model.EventCount записа</small></div></a>
+    <a class="@(Model.Type == "Document" ? "active documents" : "")" asp-action="Index" asp-route-type="Document"><span>▧</span><div><strong>Документи</strong><small>@Model.DocumentCount файла</small></div></a>
+    <a asp-area="Client" asp-controller="Media" asp-action="Index"><span>▦</span><div><strong>Галерия</strong><small>Снимки и видео</small></div></a>
+</nav>
+
+<div class="content-hub-layout">
+    <section class="content-hub-list">
+        <div class="content-list-head"><div><h2>@labels.Title</h2><p>@Model.Items.Count активни записа</p></div><div class="content-legend"><span><i class="published"></i>Публикувано</span><span><i class="draft"></i>Чернова</span></div></div>
+        <div class="content-items">
+            @foreach (var content in Model.Items)
+            {
+                var isPublished = content.Status == ContentStatus.Published;
+                <article class="content-item-row @(isPublished ? "published" : "draft") @(content.Id == Model.EditingItem?.Id ? "selected" : "")">
+                    <div class="content-type-mark">@(Model.Type == "Event" ? content.EventStartUtc?.ToLocalTime().ToString("dd\nMMM") : Model.Type == "Document" ? "FILE" : "NEWS")</div>
+                    <div class="content-item-info">
+                        <div><span class="pill @(isPublished ? "success" : "warning")">@DisplayLabels.ContentStatusLabel(content.Status)</span>@if (content.IsFeatured) { <span class="content-featured">Важно</span> }</div>
+                        <h3>@content.Title</h3>
+                        <p>@(string.IsNullOrWhiteSpace(content.Summary) ? $"/{publicPath}/{content.Slug}" : content.Summary)</p>
+                        <small>@(string.IsNullOrWhiteSpace(content.Category) ? "Без категория" : content.Category) · Обновено @content.UpdatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy, HH:mm")</small>
+                    </div>
+                    <div class="content-row-actions">
+                        @if (Model.CanEdit)
+                        {
+                            <a class="btn btn-light btn-sm" asp-action="Index" asp-route-type="@Model.Type" asp-route-editId="@content.Id">Редактирай</a>
+                            <form asp-action="SetStatus" method="post"><input type="hidden" name="id" value="@content.Id" /><input type="hidden" name="status" value="@(isPublished ? ContentStatus.Draft : ContentStatus.Published)" /><button class="btn btn-light btn-sm">@(isPublished ? "В чернова" : "Публикувай")</button></form>
+                            <form asp-action="Archive" method="post" onsubmit="return confirm('Да преместим ли този запис в архива?')"><input type="hidden" name="id" value="@content.Id" /><button class="content-icon-button" title="Архивирай">×</button></form>
+                        }
+                    </div>
+                </article>
+            }
+            @if (!Model.Items.Any())
+            {
+                <div class="content-empty"><span>@(Model.Type == "Event" ? "◷" : Model.Type == "Document" ? "▧" : "▤")</span><h3>@labels.Empty</h3><p>Създайте първия запис и го запазете като чернова или го публикувайте веднага.</p></div>
+            }
+        </div>
+    </section>
+
+    <aside class="content-composer">
+        <div class="composer-head"><div><span>@(item.Id == 0 ? "Създаване" : "Редакция")</span><h2>@(item.Id == 0 ? labels.New : item.Title)</h2></div>@if (item.Id != 0) { <a asp-action="Index" asp-route-type="@Model.Type" title="Затвори">×</a> }</div>
+        @if (!Model.CanEdit)
+        {
+            <div class="empty">Имате достъп само за преглед.</div>
+        }
+        else
+        {
+            <form asp-action="Save" method="post" enctype="multipart/form-data" class="content-editor-form">
+                <input type="hidden" name="id" value="@item.Id" />
+                <input type="hidden" name="type" value="@Model.Type" />
+                <label><span>Заглавие</span><input name="title" value="@item.Title" placeholder="Напишете ясно заглавие" required /></label>
+                <div class="content-form-grid">
+                    <label><span>Категория</span><input name="category" value="@item.Category" placeholder="Напр. Прием" /></label>
+                    <label><span>Адрес</span><input name="slug" value="@item.Slug" placeholder="създава се автоматично" /></label>
+                </div>
+                @if (Model.Type == "Event")
+                {
+                    <div class="content-form-grid">
+                        <label><span>Начало</span><input type="datetime-local" name="eventStart" value="@(item.EventStartUtc?.ToLocalTime().ToString("yyyy-MM-ddTHH:mm"))" /></label>
+                        <label><span>Край</span><input type="datetime-local" name="eventEnd" value="@(item.EventEndUtc?.ToLocalTime().ToString("yyyy-MM-ddTHH:mm"))" /></label>
+                    </div>
+                }
+                <label><span>Кратко описание</span><textarea name="summary" rows="3" placeholder="Текстът, който се вижда в списъка">@item.Summary</textarea></label>
+                @if (Model.Type != "Document")
+                {
+                    <label><span>Съдържание</span><textarea id="contentBody" name="bodyHtml" rows="9" placeholder="Напишете пълното съдържание...">@item.BodyHtml</textarea></label>
+                    <label><span>Основна снимка</span><input name="featuredImageUrl" id="featuredImageUrl" value="@item.FeaturedImageUrl" placeholder="Изберете от галерията или поставете адрес" /></label>
+                    @if (Model.Images.Any())
+                    {
+                        <div class="composer-media-picker">
+                            @foreach (var image in Model.Images.Take(8))
+                            {
+                                <button type="button" data-image-url="@image.Url" class="@(image.Url == item.FeaturedImageUrl ? "selected" : "")" title="@image.FileName"><img src="@image.Url" alt="@image.AltText" onerror="this.closest('button').style.display='none'" /></button>
+                            }
+                            <a asp-area="Client" asp-controller="Media" asp-action="Index">Галерия</a>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <label><span>Файл</span><input type="file" name="documentFile" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip" required="@(item.Id == 0 ? "required" : null)" /></label>
+                    @if (!string.IsNullOrWhiteSpace(item.AttachmentUrl)) { <a class="current-document" href="@item.AttachmentUrl" target="_blank"><span>▧</span><div><strong>@item.AttachmentName</strong><small>Текущ файл</small></div></a> }
+                }
+                <div class="composer-options">
+                    <label><span>Статус</span><select name="status"><option value="Draft" selected="@(item.Status == ContentStatus.Draft ? "selected" : null)">Чернова</option><option value="Published" selected="@(item.Status == ContentStatus.Published ? "selected" : null)">Публикувано</option></select></label>
+                    <label class="composer-featured"><input type="checkbox" name="isFeatured" value="true" checked="@(item.IsFeatured ? "checked" : null)" /><span>Важно съдържание</span></label>
+                </div>
+                <div class="composer-actions"><button class="btn btn-primary">Запази @labels.Singular</button>@if (item.Id != 0) { <a class="btn btn-light" asp-action="Index" asp-route-type="@Model.Type">Отказ</a> }</div>
+            </form>
+        }
+    </aside>
+</div>
+
+@section Scripts {
+<script>
+document.querySelectorAll('[data-image-url]').forEach(button => button.addEventListener('click', () => {
+    document.getElementById('featuredImageUrl').value = button.dataset.imageUrl;
+    document.querySelectorAll('[data-image-url]').forEach(item => item.classList.remove('selected'));
+    button.classList.add('selected');
+}));
+</script>
+}

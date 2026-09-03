@@ -1,0 +1,4 @@
+@model WebsiteTemplate
+@{ ViewData["Title"] = "Нов шаблон"; }
+<div class="hero"><div><h1>Нов шаблон</h1><p>Добавете дизайн, който може да бъде показан и избран от чатбота.</p></div><a class="btn btn-light" asp-action="Index">← Назад</a></div>
+<section class="card narrow"><form asp-action="Create" method="post"><partial name="_Form" model="Model" /><div class="actions top-gap"><button class="btn btn-primary">Създай шаблон</button><a class="btn btn-light" asp-action="Index">Отказ</a></div></form></section>

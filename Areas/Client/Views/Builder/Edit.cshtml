@@ -1,0 +1,206 @@
+@model VisualEditorViewModel
+@{
+    Layout = null;
+    var images = Model.MediaAssets.Where(x => x.ContentType.StartsWith("image") || x.Url.EndsWith(".jpg") || x.Url.EndsWith(".jpeg") || x.Url.EndsWith(".png") || x.Url.EndsWith(".webp") || x.Url.EndsWith(".gif") || x.Url.EndsWith(".svg")).ToList();
+    var videos = Model.MediaAssets.Where(x => x.ContentType.StartsWith("video") || x.Url.EndsWith(".mp4") || x.Url.EndsWith(".webm") || x.Url.EndsWith(".mov")).ToList();
+    var files = Model.MediaAssets.Except(images).Except(videos).ToList();
+    var editorArea = Model.IsSuperAdmin ? "Admin" : "Client";
+    var editorUrl = Url.Action("Edit", "Builder", new { area = editorArea, websiteId = Model.IsSuperAdmin ? Model.Website.Id : (int?)null });
+    var publicPageUrl = string.IsNullOrWhiteSpace(Model.Page.Slug)
+        ? $"/site/{Model.Client.Slug}"
+        : $"/site/{Model.Client.Slug}/{Model.Page.Slug}";
+}
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Визуален редактор — @Model.Page.Title</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <style>:root{--website-accent:@(Model.Website.WebsiteTemplate?.Accent ?? "#4f46e5");}</style>
+</head>
+<body class="visual-editor-shell @(Model.IsSuperAdmin ? "super-admin-editor" : "")">
+    <form asp-area="@editorArea" asp-controller="Builder" asp-action="Save" method="post" enctype="multipart/form-data" id="builderForm">
+        <input type="hidden" name="id" value="@Model.Page.Id" />
+        <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+        <input type="hidden" name="bodyHtml" id="builderHtml" />
+        <header class="builder-topbar">
+            <div>
+                <strong>@Model.Client.CompanyName @if (Model.IsSuperAdmin) { <span class="builder-super-badge">SUPER ADMIN</span> }</strong>
+                <select class="input builder-page-select" onchange="location.href='@editorUrl' + ('@editorUrl'.includes('?') ? '&' : '?') + 'pageId=' + this.value">
+                    @foreach (var contentPage in Model.Pages)
+                    {
+                        <option value="@contentPage.Id" selected="@(contentPage.Id == Model.Page.Id ? "selected" : null)">@contentPage.Title</option>
+                    }
+                </select>
+            </div>
+            <div class="builder-title-field"><label>Име на страница</label><input class="input" name="title" value="@Model.Page.Title" /></div>
+            <div class="builder-top-actions">
+                <select class="input" name="status"><option value="Draft" selected="@(Model.Page.Status == ContentStatus.Draft ? "selected" : null)">Чернова</option><option value="Published" selected="@(Model.Page.Status == ContentStatus.Published ? "selected" : null)">Публикувана</option></select>
+                <a class="btn btn-light" href="@publicPageUrl" target="_blank">Преглед</a>
+                @if (Model.IsSuperAdmin)
+                {
+                    <a class="btn btn-light" asp-area="Admin" asp-controller="Websites" asp-action="Dossier" asp-route-id="@Model.Website.Id">Досие</a>
+                }
+                else
+                {
+                    <a class="btn btn-light" asp-area="Client" asp-controller="Dashboard" asp-action="Index" title="Към началното табло">⌂ Табло</a>
+                }
+                <button class="btn btn-primary" type="submit">Запази</button>
+            </div>
+        </header>
+
+        <aside class="builder-sidebar">
+            @if (TempData["Toast"] is string toast)
+            {
+                <div class="builder-toast">@toast</div>
+            }
+            @if (Model.IsSuperAdmin)
+            {
+                <section class="builder-admin-panel">
+                    <div class="builder-admin-heading"><span>◆</span><div><strong>Супер админ</strong><small>@Model.ClientUsersCount потребители · @Model.OpenIncidentsCount отворени сигнала</small></div></div>
+                    <div class="builder-admin-actions">
+                        <button type="submit" class="builder-admin-action" formaction="@Url.Action("CreatePage", "Builder", new { area = "Admin" })" formnovalidate>＋ Нова страница</button>
+                        <button type="submit" class="builder-admin-action" formaction="@Url.Action("DuplicatePage", "Builder", new { area = "Admin" })" formnovalidate>⧉ Копирай страницата</button>
+                        <button type="submit" class="builder-admin-action danger" formaction="@Url.Action("DeletePage", "Builder", new { area = "Admin" })" formnovalidate onclick="return confirm('Сигурни ли сте, че искате да изтриете тази страница?')">× Изтрий страницата</button>
+                    </div>
+
+                    <details open>
+                        <summary>Страница и SEO</summary>
+                        <label>Адрес на страницата</label>
+                        <input class="input" name="slug" value="@Model.Page.Slug" placeholder="novini" />
+                        <label>SEO заглавие</label>
+                        <input class="input" name="metaTitle" value="@Model.Page.MetaTitle" maxlength="180" />
+                        <label>SEO описание</label>
+                        <textarea class="input" name="metaDescription" rows="3" maxlength="320">@Model.Page.MetaDescription</textarea>
+                        <label class="builder-check"><input type="checkbox" name="noIndex" value="true" checked="@Model.Page.NoIndex" /> Скрий от търсачките</label>
+                    </details>
+
+                    <details>
+                        <summary>Сайт и инфраструктура</summary>
+                        <label>Домейн</label>
+                        <input class="input" name="domain" value="@Model.Website.Domain" placeholder="example.bg" />
+                        <label>Шаблон</label>
+                        <select class="input" name="websiteTemplateId">
+                            <option value="">Индивидуален дизайн</option>
+                            @foreach (var template in Model.Templates)
+                            {
+                                <option value="@template.Id" selected="@(Model.Website.WebsiteTemplateId == template.Id ? "selected" : null)">@template.Name</option>
+                            }
+                        </select>
+                        <label>Статус</label>
+                        <select class="input" name="websiteStatus">
+                            @foreach (var websiteStatus in Enum.GetValues<WebsiteStatus>())
+                            {
+                                <option value="@websiteStatus" selected="@(Model.Website.Status == websiteStatus ? "selected" : null)">@DisplayLabels.WebsiteStatusLabel(websiteStatus)</option>
+                            }
+                        </select>
+                        <div class="builder-admin-grid">
+                            <div><label>Език</label><select class="input" name="defaultLanguage"><option value="bg" selected="@(Model.Website.DefaultLanguage != "en" ? "selected" : null)">Български</option><option value="en" selected="@(Model.Website.DefaultLanguage == "en" ? "selected" : null)">English</option></select></div>
+                            <div><label>Клиентски режим</label><select class="input" name="clientEditingMode"><option value="Safe" selected="@(Model.Website.ClientEditingMode != "Advanced" ? "selected" : null)">Защитен</option><option value="Advanced" selected="@(Model.Website.ClientEditingMode == "Advanced" ? "selected" : null)">Разширен</option></select></div>
+                        </div>
+                        <label class="builder-check"><input type="checkbox" name="isMonitoringEnabled" value="true" checked="@Model.Website.IsMonitoringEnabled" /> AI мониторинг</label>
+                        <label class="builder-check"><input type="checkbox" name="maintenanceMode" value="true" checked="@Model.Website.MaintenanceMode" /> Режим поддръжка</label>
+                    </details>
+
+                    <details>
+                        <summary>Бързо качване</summary>
+                        <label class="builder-file-drop" for="builderMediaFile"><span>＋</span><strong>Снимка, видео или файл</strong><small>до 100 MB</small></label>
+                        <input id="builderMediaFile" type="file" name="mediaFile" />
+                        <button type="submit" class="btn btn-light btn-sm btn-block" formaction="@Url.Action("UploadMedia", "Builder", new { area = "Admin" })" formnovalidate>Качи в галерията</button>
+                    </details>
+                </section>
+            }
+
+            <h3>Блокове</h3>
+            <button type="button" class="builder-block-button" data-add-block="hero">Hero секция</button>
+            <button type="button" class="builder-block-button" data-add-block="text">Текст</button>
+            <button type="button" class="builder-block-button" data-add-block="image">Снимка</button>
+            <button type="button" class="builder-block-button" data-add-block="gallery">Галерия</button>
+            <button type="button" class="builder-block-button" data-add-block="video">Видео</button>
+            <button type="button" class="builder-block-button" data-add-block="files">Файлове</button>
+            <button type="button" class="builder-block-button" data-add-block="cards">Карти/услуги</button>
+            <button type="button" class="builder-block-button" data-add-block="columns">2 колони</button>
+            <button type="button" class="builder-block-button" data-add-block="quote">Цитат/послание</button>
+            <button type="button" class="builder-block-button" data-add-block="accordion">Въпроси</button>
+            <button type="button" class="builder-block-button" data-add-block="contact">Контакти</button>
+            <button type="button" class="builder-block-button" data-add-block="cta">Призив за действие</button>
+
+            <h3 class="top-gap">Настройки</h3>
+            <div class="builder-inspector" id="builderInspector">
+                <p class="muted-text" data-inspector-empty>Изберете блок от страницата, за да го настройвате.</p>
+                <div data-inspector-controls hidden>
+                    <label>Фон</label>
+                    <select class="input" data-inspector-bg>
+                        <option value="tone-default">Бял</option>
+                        <option value="tone-clean">Много лек</option>
+                        <option value="tone-soft">С акцент</option>
+                        <option value="tone-accent">Цветен</option>
+                        <option value="tone-dark">Тъмен</option>
+                    </select>
+
+                    <label>Разстояние</label>
+                    <input type="range" min="16" max="90" value="28" data-inspector-padding />
+
+                    <label>Подравняване</label>
+                    <select class="input" data-inspector-align>
+                        <option value="left">Ляво</option>
+                        <option value="center">Център</option>
+                        <option value="right">Дясно</option>
+                    </select>
+
+                    <label>Заобляне</label>
+                    <input type="range" min="0" max="30" value="18" data-inspector-radius />
+                </div>
+            </div>
+
+            <h3 class="top-gap">Медия</h3>
+            <p class="builder-help">Клик върху снимка или видео в страницата, после избери файл оттук, за да го смениш.</p>
+            <div class="builder-media-list" data-media-list>
+                @foreach (var asset in Model.MediaAssets)
+                {
+                    var kind = images.Contains(asset) ? "image" : videos.Contains(asset) ? "video" : "file";
+                    <button type="button" class="builder-media-item" data-url="@asset.Url" data-name="@asset.FileName" data-kind="@kind">
+                        @if (kind == "image") { <img src="@asset.Url" alt="@asset.FileName" /> }
+                        else { <span>@(kind == "video" ? "Видео" : "Файл")</span> }
+                        <strong>@asset.FileName</strong>
+                    </button>
+                }
+                @if (!Model.MediaAssets.Any()) { <p class="muted-text">Качете снимки, видеа или файлове от Галерия.</p> }
+            </div>
+        </aside>
+
+        <main class="builder-main">
+            <div class="builder-device-bar">
+                <button type="button" class="active" data-builder-device="desktop">Десктоп</button>
+                <button type="button" data-builder-device="tablet">Таблет</button>
+                <button type="button" data-builder-device="mobile">Мобилен</button>
+            </div>
+            <div class="builder-stage desktop" id="builderStage">
+                <div class="builder-canvas" id="builderCanvas">
+                    @Html.Raw(Model.Page.BodyHtml)
+                </div>
+                <div class="builder-empty" id="builderEmpty">Добавете първия блок от панела вляво.</div>
+            </div>
+        </main>
+    </form>
+
+    <template id="builderBlockToolbar">
+        <div class="builder-block-toolbar">
+            <button type="button" data-block-up>↑</button>
+            <button type="button" data-block-down>↓</button>
+            <button type="button" data-block-duplicate>Копирай</button>
+            <button type="button" data-block-delete>Изтрий</button>
+        </div>
+    </template>
+
+    <script>
+        window.siteflowBuilderMedia = {
+            images: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(images.Select(x => new { x.Url, x.FileName }))),
+            videos: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(videos.Select(x => new { x.Url, x.FileName }))),
+            files: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(files.Select(x => new { x.Url, x.FileName })))
+        };
+    </script>
+    <script src="~/js/visual-editor.js" asp-append-version="true"></script>
+</body>
+</html>

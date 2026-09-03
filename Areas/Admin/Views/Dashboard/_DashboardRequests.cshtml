@@ -1,0 +1,57 @@
+@model AdminDashboardViewModel
+@{
+    var returnUrl = ViewBag.ReturnUrl as string ?? "/Admin";
+}
+
+<div class="card-head"><div><h3>Клиентски заявки</h3><small>Непоети заявки и активни заявки в работа.</small></div><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Requests">Всички</a></div>
+<div class="dashboard-request-section-title"><span>Непоети</span><small>@Model.LatestRequests.Count</small></div>
+<div class="dashboard-request-list">
+@foreach (var item in Model.LatestRequests)
+{
+    var ownerClass = DisplayLabels.OwnerColorClass(item.AssignedToUser);
+    var helpClass = item.NeedsDomainHelp ? "needs-domain-help" : "";
+    <article class="dashboard-request-row @ownerClass @helpClass">
+        <div>
+            <span class="request-ref">REQ-@item.Id.ToString("0000")</span>
+            @if (!string.IsNullOrWhiteSpace(item.PendingArchiveAction)) { <span class="approval-pending-badge">Чака @(item.PendingArchiveAction == "Delete" ? "изтриване" : "архивиране")</span> }
+            @if (item.NeedsDomainHelp) { <span class="domain-help-badge">Нужда от помощ за домейн</span> }
+            <h4><a asp-area="Admin" asp-controller="Requests" asp-action="Details" asp-route-id="@item.Id">@item.CompanyName</a></h4>
+            <p>@item.WebsiteType · @(item.WebsiteTemplate?.Name ?? "без шаблон") · @item.CreatedAtUtc.ToLocalTime().ToString("dd.MM, HH:mm")</p>
+        </div>
+        <span class="pill @DisplayLabels.RequestStatusClass(item.Status)">@DisplayLabels.RequestStatusLabel(item.Status)</span>
+        <span class="owner-chip @ownerClass">@(item.AssignedToUser?.DisplayName ?? "Непоета")</span>
+        <div class="dashboard-request-actions">
+            <form asp-area="Admin" asp-controller="Requests" asp-action="Take" method="post">
+                <input type="hidden" name="id" value="@item.Id" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                <button class="btn btn-primary btn-sm @(item.NeedsDomainHelp ? "domain-help-take" : "")">@(item.NeedsDomainHelp ? "Поеми сега" : "Поеми")</button>
+            </form>
+            <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Requests" asp-action="Details" asp-route-id="@item.Id">Детайли</a>
+        </div>
+    </article>
+}
+@if (!Model.LatestRequests.Any()) { <div class="empty">Няма непоети заявки.</div> }
+</div>
+<div class="dashboard-request-section-title active"><span>Поети / в работа</span><small>@Model.ActiveAssignedRequests.Count</small></div>
+<div class="dashboard-request-list compact">
+@foreach (var item in Model.ActiveAssignedRequests)
+{
+    var ownerClass = DisplayLabels.OwnerColorClass(item.AssignedToUser);
+    var helpClass = item.NeedsDomainHelp ? "has-domain-help" : "";
+    <article class="dashboard-request-row @ownerClass @helpClass">
+        <div>
+            <span class="request-ref">REQ-@item.Id.ToString("0000")</span>
+            @if (!string.IsNullOrWhiteSpace(item.PendingArchiveAction)) { <span class="approval-pending-badge">Чака @(item.PendingArchiveAction == "Delete" ? "изтриване" : "архивиране")</span> }
+            @if (item.NeedsDomainHelp) { <span class="domain-help-badge resolved">Помощ за домейн</span> }
+            <h4><a asp-area="Admin" asp-controller="Requests" asp-action="Details" asp-route-id="@item.Id">@item.CompanyName</a></h4>
+            <p>@item.WebsiteType · @(item.WebsiteTemplate?.Name ?? "без шаблон") · @item.CreatedAtUtc.ToLocalTime().ToString("dd.MM, HH:mm")</p>
+        </div>
+        <span class="pill @DisplayLabels.RequestStatusClass(item.Status)">@DisplayLabels.RequestStatusLabel(item.Status)</span>
+        <span class="owner-chip @ownerClass">@(item.AssignedToUser?.DisplayName ?? "Непоета")</span>
+        <div class="dashboard-request-actions">
+            <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Requests" asp-action="Details" asp-route-id="@item.Id">Детайли</a>
+        </div>
+    </article>
+}
+@if (!Model.ActiveAssignedRequests.Any()) { <div class="empty">Няма поети активни заявки.</div> }
+</div>

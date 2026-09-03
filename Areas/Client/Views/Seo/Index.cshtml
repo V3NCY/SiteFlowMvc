@@ -1,0 +1,4 @@
+@model List<CmsPage>
+@{ ViewData["Title"] = "SEO"; }
+<div class="hero"><div><h1>SEO</h1><p>Simple search visibility controls without exposing the client to technical SEO configuration.</p></div></div>
+<section class="card"><table><thead><tr><th>Page</th><th>Meta title</th><th>Description</th><th>Indexing</th><th></th></tr></thead><tbody>@foreach (var contentPage in Model) { <tr><td><strong>@contentPage.Title</strong></td><td>@(string.IsNullOrWhiteSpace(contentPage.MetaTitle) ? "Missing" : contentPage.MetaTitle)</td><td>@(string.IsNullOrWhiteSpace(contentPage.MetaDescription) ? "Missing" : "OK")</td><td>@(contentPage.NoIndex ? "Hidden" : "Index")</td><td><a class="btn btn-light btn-sm" asp-area="Client" asp-controller="Pages" asp-action="Edit" asp-route-id="@contentPage.Id">Edit</a></td></tr> }</tbody></table></section>

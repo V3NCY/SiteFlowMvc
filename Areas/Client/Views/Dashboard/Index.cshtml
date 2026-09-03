@@ -1,0 +1,95 @@
+@model ClientDashboardViewModel
+@{
+    ViewData["Title"] = "Начало";
+    var pendingTotal = Model.DraftPages + Model.StructuredDrafts + Model.UnprocessedSubmissions;
+}
+
+<div class="client-home-hero">
+    <div><span>@Model.CurrentRole</span><h1>Здравейте, @FirstName(Model.CurrentUserName)</h1><p>@Model.Client.CompanyName</p></div>
+    <div class="client-home-site-state">
+        <i class="@(Model.Website.MaintenanceMode ? "maintenance" : "online")"></i>
+        <div><span>Публичен сайт</span><strong>@(Model.Website.MaintenanceMode ? "Режим поддръжка" : DisplayLabels.WebsiteStatusLabel(Model.Website.Status))</strong></div>
+        <a asp-area="Client" asp-controller="Website" asp-action="ViewSite" target="_blank" title="Отвори сайта">↗</a>
+    </div>
+</div>
+
+@if (pendingTotal > 0)
+{
+    <section class="client-attention-bar">
+        <span>!</span><div><strong>Имате @pendingTotal неща за внимание</strong><p>@Model.DraftPages чернови на страници · @Model.StructuredDrafts чернови на съдържание · @Model.UnprocessedSubmissions необработени запитвания</p></div>
+        <a asp-area="Client" asp-controller="Forms" asp-action="Index">Преглед</a>
+    </section>
+}
+
+<section class="client-quick-section">
+    <div class="client-section-title"><div><h2>Какво искате да направите?</h2><p>Най-честите действия са на един клик.</p></div><a asp-area="Client" asp-controller="Builder" asp-action="Edit">Отвори визуалния редактор →</a></div>
+    <div class="client-quick-grid">
+        <a class="quick-news" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="News"><span>▤</span><div><strong>Добави новина</strong><small>@Model.NewsCount активни новини</small></div><b>+</b></a>
+        <a class="quick-event" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Event"><span>◷</span><div><strong>Създай събитие</strong><small>@Model.EventCount в календара</small></div><b>+</b></a>
+        <a class="quick-document" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Document"><span>▧</span><div><strong>Качи документ</strong><small>@Model.DocumentCount документа</small></div><b>+</b></a>
+        <a class="quick-gallery" asp-area="Client" asp-controller="Media" asp-action="Index"><span>▦</span><div><strong>Снимки и галерия</strong><small>@Model.MediaCount файла</small></div><b>→</b></a>
+        <a class="quick-page" asp-area="Client" asp-controller="Builder" asp-action="Edit"><span>✦</span><div><strong>Редактирай сайта</strong><small>Текст, секции и дизайн</small></div><b>→</b></a>
+        <a class="quick-users" asp-area="Client" asp-controller="Users" asp-action="Index"><span>◎</span><div><strong>Екип и достъп</strong><small>Потребители и права</small></div><b>→</b></a>
+    </div>
+</section>
+
+<div class="client-home-layout">
+    <main class="client-home-main">
+        <section class="client-module-overview">
+            <div class="client-section-title"><div><h2>Съдържание на сайта</h2><p>Всичко, което посетителите виждат.</p></div><a asp-area="Client" asp-controller="Pages" asp-action="Index">Всички страници</a></div>
+            <div class="client-module-rows">
+                <a asp-area="Client" asp-controller="Pages" asp-action="Index"><span class="module-icon pages">▥</span><div><strong>Страници и менюта</strong><small>@Model.PublishedPages публикувани · @Model.DraftPages чернови</small></div><i>→</i></a>
+                <a asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="News"><span class="module-icon news">▤</span><div><strong>Новини</strong><small>@Model.NewsCount активни записа</small></div><i>→</i></a>
+                <a asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Event"><span class="module-icon events">◷</span><div><strong>Събития</strong><small>@Model.EventCount планирани или минали</small></div><i>→</i></a>
+                <a asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Document"><span class="module-icon documents">▧</span><div><strong>Документи</strong><small>@Model.DocumentCount активни файла</small></div><i>→</i></a>
+            </div>
+        </section>
+
+        <section class="client-recent-content">
+            <div class="client-section-title"><div><h2>Последно съдържание</h2><p>Най-скорошните промени.</p></div></div>
+            @foreach (var content in Model.RecentContent)
+            {
+                <a asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="@content.Type" asp-route-editId="@content.Id">
+                    <span>@(content.Type == "Event" ? "◷" : content.Type == "Document" ? "▧" : "▤")</span><div><strong>@content.Title</strong><small>@TypeLabel(content.Type) · @content.UpdatedAtUtc.ToLocalTime().ToString("dd.MM, HH:mm")</small></div><b class="pill @(content.Status == ContentStatus.Published ? "success" : "warning")">@DisplayLabels.ContentStatusLabel(content.Status)</b>
+                </a>
+            }
+            @foreach (var contentPage in Model.RecentPages.Take(Math.Max(0, 5 - Model.RecentContent.Count)))
+            {
+                <a asp-area="Client" asp-controller="Builder" asp-action="Edit" asp-route-pageId="@contentPage.Id"><span>▥</span><div><strong>@contentPage.Title</strong><small>Страница · @contentPage.UpdatedAtUtc.ToLocalTime().ToString("dd.MM, HH:mm")</small></div><b class="pill @(contentPage.Status == ContentStatus.Published ? "success" : "warning")">@DisplayLabels.ContentStatusLabel(contentPage.Status)</b></a>
+            }
+            @if (!Model.RecentContent.Any() && !Model.RecentPages.Any()) { <div class="empty">Все още няма редактирано съдържание.</div> }
+        </section>
+    </main>
+
+    <aside class="client-home-side">
+        <section class="client-inbox-panel">
+            <div class="client-section-title"><div><h2>Запитвания</h2><p>@Model.UnprocessedSubmissions чакат отговор</p></div><a asp-area="Client" asp-controller="Forms" asp-action="Index">Всички</a></div>
+            @foreach (var inquiry in Model.RecentSubmissions.Take(4))
+            {
+                <a asp-area="Client" asp-controller="Forms" asp-action="Index"><span>@inquiry.SubmitterName.Substring(0, 1).ToUpperInvariant()</span><div><strong>@inquiry.SubmitterName</strong><small>@inquiry.FormName · @inquiry.CreatedAtUtc.ToLocalTime().ToString("dd.MM, HH:mm")</small></div><i class="@(inquiry.Status == "Done" || inquiry.Status == "Resolved" ? "done" : "new")"></i></a>
+            }
+            @if (!Model.RecentSubmissions.Any()) { <div class="empty">Няма нови запитвания.</div> }
+        </section>
+
+        <section class="client-site-health">
+            <div><span>Състояние на сайта</span><strong>@(Model.Website.MaintenanceMode ? "Поддръжка" : "Работи нормално")</strong></div>
+            <div class="client-health-score"><b>@Model.Website.UptimePercent%</b><span>достъпност</span></div>
+            <dl><div><dt>Домейн</dt><dd>@Model.Website.Domain</dd></div><div><dt>Последна проверка</dt><dd>@(Model.Website.LastScanAtUtc?.ToLocalTime().ToString("dd.MM, HH:mm") ?? "Предстои")</dd></div><div><dt>Защита</dt><dd>SiteFlow екип</dd></div></dl>
+            <a asp-area="Client" asp-controller="Settings" asp-action="Index">Настройки на сайта →</a>
+        </section>
+
+        <section class="client-activity-panel">
+            <div class="client-section-title"><div><h2>Последни действия</h2></div></div>
+            @foreach (var activity in Model.RecentActivity.Take(5))
+            {
+                <div><i></i><p><strong>@activity.Action</strong><span>@activity.UserDisplayName · @activity.CreatedAtUtc.ToLocalTime().ToString("dd.MM, HH:mm")</span></p></div>
+            }
+            @if (!Model.RecentActivity.Any()) { <div class="empty">Няма записани действия.</div> }
+        </section>
+    </aside>
+</div>
+
+@functions {
+    private static string FirstName(string value) => string.IsNullOrWhiteSpace(value) ? "" : value.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? value;
+    private static string TypeLabel(string type) => type switch { "Event" => "Събитие", "Document" => "Документ", _ => "Новина" };
+}

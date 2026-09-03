@@ -1,0 +1,88 @@
+@model PublicModuleViewModel
+@{
+    Layout = null;
+    var accent = Model.Website.WebsiteTemplate?.Accent;
+    if (string.IsNullOrWhiteSpace(accent)) accent = "#2563eb";
+    var label = Model.Type == "Event" ? "Събития" : Model.Type == "Document" ? "Документи" : "Новини";
+    var path = Model.Type == "Event" ? "subitia" : Model.Type == "Document" ? "dokumenti" : "novini";
+    var pageTitle = Model.CurrentItem?.Title ?? label;
+    var isEditor = User.IsInRole("Admin") || User.IsInRole("Staff") || User.IsInRole("Client");
+}
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@pageTitle · @Model.Client.CompanyName</title>
+    @if (Model.CurrentItem is not null && !string.IsNullOrWhiteSpace(Model.CurrentItem.Summary)) { <meta name="description" content="@Model.CurrentItem.Summary" /> }
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <style>:root{--website-accent:@accent;}</style>
+</head>
+<body class="website-view-shell public-module-shell">
+    @if (Model.Website.MaintenanceMode && isEditor)
+    {
+        <div class="website-preview-bar"><div><strong>Режим поддръжка</strong><span>Публичните посетители виждат страница за поддръжка. Вие разглеждате сайта като редактор.</span></div></div>
+    }
+    <header class="website-header">
+        <div class="website-container website-header-inner">
+            <a class="website-logo" href="/site/@Model.Client.Slug"><span>@Model.Client.CompanyName.Substring(0, 1).ToUpperInvariant()</span><strong>@Model.Client.CompanyName</strong></a>
+            <nav class="website-nav" aria-label="Основна навигация">
+                @foreach (var navPage in Model.NavigationPages)
+                {
+                    <a href="@(string.IsNullOrWhiteSpace(navPage.Slug) ? $"/site/{Model.Client.Slug}" : $"/site/{Model.Client.Slug}/{navPage.Slug}")">@navPage.Title</a>
+                }
+                @if (Model.AvailableModules.Contains("News")) { <a class="@(Model.Type == "News" ? "active" : "")" href="/site/@Model.Client.Slug/novini">Новини</a> }
+                @if (Model.AvailableModules.Contains("Event")) { <a class="@(Model.Type == "Event" ? "active" : "")" href="/site/@Model.Client.Slug/subitia">Събития</a> }
+                @if (Model.AvailableModules.Contains("Document")) { <a class="@(Model.Type == "Document" ? "active" : "")" href="/site/@Model.Client.Slug/dokumenti">Документи</a> }
+            </nav>
+            @if (!string.IsNullOrWhiteSpace(Model.Client.ContactEmail)) { <a class="website-contact" href="mailto:@Model.Client.ContactEmail">Контакт</a> }
+        </div>
+    </header>
+
+    @if (Model.CurrentItem is not null)
+    {
+        var entry = Model.CurrentItem;
+        <main class="public-entry">
+            <section class="public-entry-hero" style="@(string.IsNullOrWhiteSpace(entry.FeaturedImageUrl) ? "" : $"--entry-image:url('{entry.FeaturedImageUrl}')")">
+                <div class="website-container"><a href="/site/@Model.Client.Slug/@path">← @label</a><span>@(string.IsNullOrWhiteSpace(entry.Category) ? label : entry.Category)</span><h1>@entry.Title</h1><p>@entry.Summary</p></div>
+            </section>
+            <section class="website-container public-entry-body">
+                @if (Model.Type == "Event" && entry.EventStartUtc.HasValue) { <div class="public-event-date"><strong>@entry.EventStartUtc.Value.ToLocalTime().ToString("dd MMMM yyyy")</strong><span>@entry.EventStartUtc.Value.ToLocalTime().ToString("HH:mm")@(entry.EventEndUtc.HasValue ? $" – {entry.EventEndUtc.Value.ToLocalTime():HH:mm}" : "")</span></div> }
+                @Html.Raw(entry.BodyHtml)
+                @if (Model.Type == "Document" && !string.IsNullOrWhiteSpace(entry.AttachmentUrl)) { <a class="public-document-download" href="@entry.AttachmentUrl" download><span>↓</span><div><strong>Изтегли документа</strong><small>@entry.AttachmentName</small></div></a> }
+            </section>
+        </main>
+    }
+    else
+    {
+        <main>
+            <section class="public-module-hero"><div class="website-container"><span>@Model.Client.CompanyName</span><h1>@label</h1><p>@ModuleDescription(Model.Type)</p></div></section>
+            <section class="website-container public-module-list">
+                @foreach (var entry in Model.Items)
+                {
+                    <article class="public-module-card @(entry.IsFeatured ? "featured" : "")">
+                        @if (!string.IsNullOrWhiteSpace(entry.FeaturedImageUrl)) { <a href="/site/@Model.Client.Slug/@path/@entry.Slug" class="public-module-image"><img src="@entry.FeaturedImageUrl" alt="@entry.Title" onerror="this.parentElement.style.display='none'" /></a> }
+                        <div>
+                            <span>@(Model.Type == "Event" && entry.EventStartUtc.HasValue ? entry.EventStartUtc.Value.ToLocalTime().ToString("dd MMM yyyy, HH:mm") : string.IsNullOrWhiteSpace(entry.Category) ? label : entry.Category)</span>
+                            <h2><a href="/site/@Model.Client.Slug/@path/@entry.Slug">@entry.Title</a></h2>
+                            <p>@entry.Summary</p>
+                            @if (Model.Type == "Document" && !string.IsNullOrWhiteSpace(entry.AttachmentUrl)) { <a class="public-card-action" href="@entry.AttachmentUrl" download>Изтегли файла ↓</a> } else { <a class="public-card-action" href="/site/@Model.Client.Slug/@path/@entry.Slug">Прочети повече →</a> }
+                        </div>
+                    </article>
+                }
+                @if (!Model.Items.Any()) { <div class="empty">Все още няма публикувано съдържание.</div> }
+            </section>
+        </main>
+    }
+    <footer class="website-footer"><div class="website-container website-footer-inner"><div><strong>@Model.Client.CompanyName</strong><span>© @DateTime.Now.Year</span></div><span>Изграден със SiteFlow</span></div></footer>
+</body>
+</html>
+
+@functions {
+    private static string ModuleDescription(string type) => type switch
+    {
+        "Event" => "Предстоящи инициативи, срещи, празници и важни дати.",
+        "Document" => "Официални документи, заявления, правилници и полезни файлове.",
+        _ => "Последни новини, важни съобщения и актуална информация."
+    };
+}

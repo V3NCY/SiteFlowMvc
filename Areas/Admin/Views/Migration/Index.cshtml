@@ -1,0 +1,164 @@
+@model MigrationLaunchViewModel
+@{
+    ViewData["Title"] = "Миграция и пускане";
+    var stages = new[] { "Източник", "Импорт", "Дизайн", "QA", "Домейн", "Онлайн" };
+    var stageIndex = Model.Plan is null ? 0 : Model.Plan.Status switch { "Преглед" => 2, "Готов за пускане" => 4, "Онлайн" => 5, _ => Model.Plan.LastImportAtUtc.HasValue ? 2 : 0 };
+    var progress = Model.RequiredCount == 0 ? 0 : (int)Math.Round(Model.CompletedRequiredCount * 100d / Model.RequiredCount);
+}
+
+@if (Model.Website is null)
+{
+    <div class="hero"><div><h1>Миграция и пускане</h1><p>Няма активни сайтове, за които да бъде създаден план.</p></div></div>
+    <section class="card"><div class="empty">Създайте клиентски сайт, за да започнете миграция.</div></section>
+    return;
+}
+
+<div class="migration-hero">
+    <div>
+        <span class="migration-eyebrow">Център за миграция и публикуване</span>
+        <h1>@Model.Website.ClientAccount.CompanyName</h1>
+        <p>@Model.Website.Name · <strong>@Model.Plan!.Status</strong></p>
+    </div>
+    <div class="migration-hero-actions">
+        <form method="get" class="migration-site-switcher">
+            <label for="websiteId">Работен сайт</label>
+            <select id="websiteId" name="websiteId" onchange="this.form.submit()">
+                @foreach (var site in Model.Websites)
+                {
+                    <option value="@site.Id" selected="@(site.Id == Model.Website.Id ? "selected" : null)">@site.ClientAccount.CompanyName</option>
+                }
+            </select>
+        </form>
+        <a class="btn btn-light" asp-area="Admin" asp-controller="Websites" asp-action="Dossier" asp-route-id="@Model.Website.Id">Клиентско досие</a>
+        <a class="btn btn-primary" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id">Визуален редактор</a>
+    </div>
+</div>
+
+<section class="migration-stage-track" aria-label="Етап на миграцията">
+    @for (var i = 0; i < stages.Length; i++)
+    {
+        var css = i < stageIndex || Model.Plan.Status == "Онлайн" ? "done" : i == stageIndex ? "current" : "future";
+        <div class="migration-stage @css"><span>@(i < stageIndex || Model.Plan.Status == "Онлайн" ? "✓" : (i + 1).ToString())</span><strong>@stages[i]</strong></div>
+    }
+</section>
+
+<div class="migration-kpis">
+    <div><span class="kpi-icon cyan">▤</span><strong>@Model.Plan.ImportedPages</strong><small>импортирани страници</small></div>
+    <div><span class="kpi-icon magenta">▧</span><strong>@Model.Plan.ImportedMedia</strong><small>открити медии</small></div>
+    <div><span class="kpi-icon amber">↗</span><strong>@Model.Redirects.Count</strong><small>URL пренасочвания</small></div>
+    <div><span class="kpi-icon green">✓</span><strong>@progress%</strong><small>готовност за пускане</small></div>
+</div>
+
+<div class="migration-layout">
+    <main class="migration-main">
+        <section class="migration-section">
+            <div class="migration-section-head">
+                <div><span class="section-number">01</span><h2>План за миграция</h2><p>Един източник, отделен тестов адрес и точен официален домейн.</p></div>
+                <span class="migration-state planning">@Model.Plan.Status</span>
+            </div>
+            <form asp-action="UpdatePlan" method="post" class="migration-plan-form">
+                <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                <label class="field-wide"><span>Адрес на стария сайт</span><input name="sourceUrl" value="@Model.Plan.SourceUrl" placeholder="https://star-site.bg" /></label>
+                <label><span>Платформа</span><select name="platform"><option selected="@(Model.Plan.Platform == "WordPress" ? "selected" : null)">WordPress</option><option selected="@(Model.Plan.Platform == "Друга платформа" ? "selected" : null)">Друга платформа</option><option selected="@(Model.Plan.Platform == "Нов сайт" ? "selected" : null)">Нов сайт</option></select></label>
+                <label><span>Тестов домейн</span><input name="testDomain" value="@Model.Plan.TestDomain" placeholder="site-test.siteflow.local" /></label>
+                <label><span>Официален домейн</span><input name="productionDomain" value="@Model.Plan.ProductionDomain" placeholder="www.institucia.bg" /></label>
+                <label class="field-wide"><span>Бележки за миграцията</span><textarea name="notes" rows="3" placeholder="Особености на стария сайт, плъгини, съдържание за запазване...">@Model.Plan.Notes</textarea></label>
+                <div class="field-wide migration-form-actions"><button class="btn btn-primary">Запази плана</button><small>Последна промяна: @Model.Plan.UpdatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy, HH:mm")</small></div>
+            </form>
+        </section>
+
+        <section class="migration-section import-section">
+            <div class="migration-section-head">
+                <div><span class="section-number">02</span><h2>WordPress импорт</h2><p>Страници, публикации и медии от стандартен WXR/XML export.</p></div>
+                @if (Model.Plan.LastImportAtUtc.HasValue) { <span class="migration-state success">Импортирано</span> }
+            </div>
+            <form asp-action="ImportWordPress" method="post" enctype="multipart/form-data" class="migration-dropzone">
+                <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                <input id="wpExport" type="file" name="exportFile" accept=".xml,text/xml,application/xml" required />
+                <label for="wpExport"><span>⇧</span><strong>Изберете WordPress export</strong><small>XML до 50 MB · съдържанието се добавя като безопасна чернова</small></label>
+                <button class="btn btn-primary">Стартирай импорт</button>
+            </form>
+            @if (Model.Plan.LastImportAtUtc.HasValue)
+            {
+                <div class="import-last-run"><span>Последен импорт</span><strong>@Model.Plan.LastImportAtUtc.Value.ToLocalTime().ToString("dd.MM.yyyy, HH:mm")</strong><a asp-area="Admin" asp-controller="ClientCms" asp-action="Index" asp-route-clientId="@Model.Website.ClientAccountId">Преглед в CMS</a></div>
+            }
+        </section>
+
+        <section class="migration-section">
+            <div class="migration-section-head">
+                <div><span class="section-number">03</span><h2>URL пренасочвания</h2><p>Старите адреси запазват трафика си и водят към правилното ново съдържание.</p></div>
+                <a class="btn btn-light btn-sm" asp-action="ExportRedirects" asp-route-websiteId="@Model.Website.Id">Изтегли CSV</a>
+            </div>
+            <form asp-action="AddRedirect" method="post" class="redirect-add-form">
+                <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                <label><span>Стар URL</span><input name="sourcePath" placeholder="/stara-stranica" required /></label>
+                <span class="redirect-arrow">→</span>
+                <label><span>Нов URL</span><input name="targetPath" placeholder="/nova-stranica" required /></label>
+                <select name="httpStatus" aria-label="HTTP статус"><option value="301">301</option><option value="302">302</option></select>
+                <button class="btn btn-primary" aria-label="Добави пренасочване">Добави</button>
+            </form>
+            <div class="redirect-list">
+                @foreach (var redirect in Model.Redirects)
+                {
+                    <div><code>@redirect.SourcePath</code><span>→</span><code>@redirect.TargetPath</code><b>@redirect.HttpStatus</b><form asp-action="DeleteRedirect" method="post"><input type="hidden" name="id" value="@redirect.Id" /><button title="Премахни" aria-label="Премахни">×</button></form></div>
+                }
+                @if (!Model.Redirects.Any()) { <div class="redirect-empty">Няма добавени пренасочвания. При WordPress импорт те ще бъдат предложени автоматично.</div> }
+            </div>
+        </section>
+    </main>
+
+    <aside class="migration-side">
+        <section class="launch-panel">
+            <div class="launch-panel-head"><div><span>Launch checklist</span><h2>Готовност за пускане</h2></div><strong>@Model.CompletedRequiredCount/@Model.RequiredCount</strong></div>
+            <div class="launch-progress"><i style="width:@progress%"></i></div>
+            <div class="checklist-items">
+                @foreach (var item in Model.Checklist)
+                {
+                    var teamClass = item.Team.Contains("Sys") ? "sys" : item.Team.Contains("Design") ? "design" : item.Team == "QA" ? "qa" : "call";
+                    <form asp-action="UpdateChecklist" method="post" class="checklist-item @(item.IsComplete ? "complete" : "") @teamClass">
+                        <input type="hidden" name="id" value="@item.Id" />
+                        <input type="hidden" name="isComplete" value="@(item.IsComplete ? "false" : "true")" />
+                        <button class="check-toggle" title="@(item.IsComplete ? "Върни за работа" : "Отбележи като готово")">@(item.IsComplete ? "✓" : "")</button>
+                        <div><strong>@item.Label</strong><span>@item.Team @if (item.IsRequired) { <i>задължително</i> }</span></div>
+                        <input name="notes" value="@item.Notes" placeholder="Бележка..." aria-label="Бележка за @item.Label" />
+                    </form>
+                }
+            </div>
+        </section>
+
+        <section class="publish-panel @(Model.IsReadyToPublish ? "ready" : "blocked")">
+            <div class="publish-status-icon">@(Model.IsReadyToPublish ? "✓" : "!")</div>
+            <div><span>@(Model.IsReadyToPublish ? "Всички проверки са готови" : "Публикуването е блокирано")</span><h2>@(string.IsNullOrWhiteSpace(Model.Plan.ProductionDomain) ? "Липсва официален домейн" : Model.Plan.ProductionDomain)</h2></div>
+            @if (!Model.IsReadyToPublish)
+            {
+                <p>Остават @(Model.RequiredCount - Model.CompletedRequiredCount) задължителни проверки@(string.IsNullOrWhiteSpace(Model.Plan.ProductionDomain) ? " и официален домейн" : "").</p>
+            }
+            else
+            {
+                <p>Ще бъде създаден архив, сайтът ще премине на официалния домейн и AI мониторингът ще се включи.</p>
+            }
+            @if (!Model.CanPublish) { <p>Финалното публикуване се извършва от Super Admin или Sys Admin.</p> }
+            <form asp-action="Publish" method="post" onsubmit="return confirm('Сигурни ли сте, че искате да публикувате сайта на официалния домейн?')"><input type="hidden" name="websiteId" value="@Model.Website.Id" /><button class="btn btn-primary" disabled="@(!Model.IsReadyToPublish || !Model.CanPublish)">Публикувай онлайн</button></form>
+            @if (Model.Plan.Status == "Онлайн" && Model.CanPublish)
+            {
+                <form asp-action="ReturnToStaging" method="post" onsubmit="return confirm('Сайтът ще бъде върнат към тестовия домейн след автоматичен архив. Продължавате ли?')"><input type="hidden" name="websiteId" value="@Model.Website.Id" /><button class="btn btn-light">Върни към тестов домейн</button></form>
+            }
+        </section>
+
+        <section class="migration-audit">
+            <div class="migration-section-head"><div><h2>Последни действия</h2><p>История по миграцията и CMS.</p></div></div>
+            @foreach (var entry in Model.AuditEntries)
+            {
+                <div><i></i><strong>@entry.Action</strong><span>@entry.UserDisplayName · @entry.CreatedAtUtc.ToLocalTime().ToString("dd.MM, HH:mm")</span><small>@entry.Details</small></div>
+            }
+            @if (!Model.AuditEntries.Any()) { <div class="empty">Все още няма записани действия.</div> }
+        </section>
+    </aside>
+</div>
+
+<script>
+    document.getElementById('wpExport')?.addEventListener('change', function () {
+        const name = this.files?.[0]?.name;
+        if (name) this.nextElementSibling.querySelector('strong').textContent = name;
+    });
+</script>

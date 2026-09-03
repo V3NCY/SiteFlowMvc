@@ -1,0 +1,28 @@
+@model WebsiteRequest
+@{
+    ViewData["Title"] = $"Редакция REQ-{Model.Id:0000}";
+    var templates = ViewBag.Templates as List<WebsiteTemplate> ?? new List<WebsiteTemplate>();
+}
+
+<div class="hero">
+    <div><h1>Редакция на заявка</h1><p>#REQ-@Model.Id.ToString("0000") · @Model.CreatedAtUtc.ToLocalTime().ToString("g")</p></div>
+    <a class="btn btn-light" asp-action="Details" asp-route-id="@Model.Id">← Назад</a>
+</div>
+
+<section class="card narrow">
+    <form asp-action="Edit" method="post" class="form-grid">
+        <input type="hidden" asp-for="Id" />
+        <div><label>Институция</label><input class="input" asp-for="CompanyName" required /></div>
+        <div><label>Код по НЕИСПУО</label><input class="input" asp-for="NeispuoCode" /></div>
+        <div><label>Контактно лице</label><input class="input" asp-for="ContactName" /></div>
+        <div><label>Имейл</label><input class="input" asp-for="Email" type="email" required /></div>
+        <div><label>Телефон</label><input class="input" asp-for="Phone" /></div>
+        <div><label>Тип сайт</label><input class="input" asp-for="WebsiteType" /></div>
+        <div><label>Езици</label><input class="input" asp-for="Languages" /></div>
+        <div><label>Избор за домейн</label><input class="input" asp-for="DomainChoice" /></div>
+        <div><label>Домейн</label><input class="input" asp-for="DomainName" /></div>
+        <div class="full"><label>Шаблон</label><select class="input" asp-for="WebsiteTemplateId"><option value="">Не е избран</option>@foreach (var template in templates) { <option value="@template.Id">@template.Name — @template.Industry</option> }</select></div>
+        <div class="full"><label>Бележки</label><textarea class="input" asp-for="Notes" rows="6"></textarea></div>
+        <div class="full"><button class="btn btn-primary">Запази заявката</button></div>
+    </form>
+</section>

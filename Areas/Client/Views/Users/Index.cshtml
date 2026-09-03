@@ -1,0 +1,53 @@
+@model List<ClientMembership>
+@{
+    ViewData["Title"] = "Потребители";
+    var roles = ViewBag.Roles as string[] ?? ClientRoles.AssignableRoles;
+}
+
+<div class="hero">
+    <div><h1>Потребители</h1><p>Добавяйте колеги към клиентския портал и управлявайте техните права. Тези роли важат само за вашия сайт.</p></div>
+</div>
+
+<div class="grid two">
+    <section class="card">
+        <div class="card-head"><div><h3>Екип</h3><small>@Model.Count потребители</small></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Потребител</th><th>Роля</th><th>Активен</th><th></th></tr></thead><tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                <td><strong>@item.User.DisplayName</strong><small>@item.User.Email</small></td>
+                <td><span class="pill">@ClientRoles.Label(item.ClientRole)</span></td>
+                <td>@(item.User.IsActive ? "Да" : "Не")</td>
+                <td>
+                    @if (item.ClientRole == ClientRoles.SiteOwner)
+                    {
+                        <span class="muted-text">Главен админ</span>
+                    }
+                    else
+                    {
+                        <form asp-action="Update" method="post" class="inline-form">
+                            <input type="hidden" name="membershipId" value="@item.Id" />
+                            <select class="input" name="clientRole">@foreach (var role in roles) { <option value="@role" selected="@(item.ClientRole == role ? "selected" : null)">@ClientRoles.Label(role)</option> }</select>
+                            <label class="checkbox"><input type="checkbox" name="isActive" value="true" checked="@(item.User.IsActive ? "checked" : null)" /> Активен</label>
+                            <button class="btn btn-light btn-sm">Запази</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody></table></div>
+    </section>
+
+    <section class="card">
+        <h3>Добави колега</h3>
+        <form asp-action="Create" method="post" class="form-stack">
+            <label>Име</label><input class="input" name="displayName" placeholder="Иван Иванов" />
+            <label>Имейл за вход</label><input class="input" name="email" type="email" required />
+            <label>Потребителско име</label><input class="input" name="username" placeholder="ivan.ivanov" />
+            <label>Роля</label><select class="input" name="clientRole">@foreach (var role in roles) { <option value="@role">@ClientRoles.Label(role)</option> }</select>
+            <label>Временна парола</label><input class="input" name="temporaryPassword" type="text" required placeholder="Поне 8 символа, главна/малка буква, цифра и символ" />
+            <button class="btn btn-primary top-gap">Създай потребител</button>
+        </form>
+        <div class="notice">Клиентският админ може да управлява съдържание и потребители само в този клиентски портал. Това не дава достъп до вътрешната SiteFlow admin част.</div>
+    </section>
+</div>

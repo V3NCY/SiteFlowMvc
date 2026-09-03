@@ -1,0 +1,11 @@
+@model WebsiteTemplate
+<div class="form-grid">
+    <div><label asp-for="Name">Име</label><input class="input" asp-for="Name" /><span asp-validation-for="Name" class="validation"></span></div>
+    <div><label asp-for="Slug">URL slug</label><input class="input" asp-for="Slug" placeholder="auto-from-name" /></div>
+    <div><label asp-for="Industry">Категория</label><input class="input" asp-for="Industry" placeholder="Училище, Гимназия, Детска градина" /></div>
+    <div><label asp-for="PreviewUrl">Preview URL</label><input class="input" asp-for="PreviewUrl" placeholder="/template-preview/slug или външен URL" /></div>
+    <div class="full"><label asp-for="Description">Описание</label><textarea class="input" asp-for="Description" rows="4"></textarea></div>
+    <div class="full"><label asp-for="MatchingKeywords">Ключови думи за чатбота</label><input class="input" asp-for="MatchingKeywords" placeholder="училище,гимназия,детска градина,прием,образование" /></div>
+    <div><label asp-for="Accent">Акцентен цвят</label><input class="input" asp-for="Accent" type="color" /></div>
+    <div class="checkbox-row"><label><input asp-for="IsPublished" /> Видим в чатбота</label></div>
+</div>

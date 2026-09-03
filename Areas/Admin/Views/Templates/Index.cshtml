@@ -1,0 +1,38 @@
+@model List<WebsiteTemplate>
+@{
+    ViewData["Title"] = "Шаблони";
+    var visibleTemplates = Model.Where(x => x.IsPublished).ToList();
+    var hiddenTemplates = Model.Where(x => !x.IsPublished).ToList();
+}
+<div class="hero"><div><h1>Шаблони за сайтове</h1><p>По три ясно различими концепции за училища, детски градини, висше образование и читалища. Останалите типове остават скрити за бъдещо развитие.</p></div><a class="btn btn-primary" asp-action="Create">+ Нов шаблон</a></div>
+
+<div class="template-section-title"><h3>Активни образователни шаблони</h3><small>Видими в чатбота и готови за преглед.</small></div>
+<div class="template-grid">
+@foreach (var item in visibleTemplates) {
+    var itemSlug = item.Slug.ToLowerInvariant();
+    var family = itemSlug.Contains("gradina") || itemSlug.Contains("montesori") ? "kindergarten" : itemSlug.Contains("akadem") || itemSlug.Contains("universitet") || itemSlug.Contains("fakultet") ? "university" : itemSlug.Contains("chitalishte") || itemSlug.Contains("kulturen") || itemSlug.Contains("scena") ? "culture" : "school";
+    var layout = itemSlug is "stem-gimnazia" or "prikazna-gradina" or "universitet-akademika" or "kulturen-dom" ? "immersive" : itemSlug is "profesionalno-uchilishte" or "montesori-start" or "fakultet-pro" or "scena-i-biblioteka" ? "modular" : "editorial";
+    var image = $"/images/templates/{family}-hero.png";
+    <article class="template-card"><div class="template-preview template-thumb @layout" style="--accent:@item.Accent;--thumb-image:url('@image')"><div class="browser"><div class="browser-bar">● ● ●</div><div class="browser-layout"><i></i><div class="browser-hero"></div><div class="browser-grid"><i></i><i></i><i></i></div></div></div></div>
+        <div class="template-body"><div class="card-head"><div><h3>@item.Name</h3><small>@item.Industry</small></div><span class="pill success">Активен</span></div><p>@item.Description</p><div class="template-meta"><span>Избран @item.SelectionCount пъти</span><span>@item.MatchingKeywords</span></div><div class="actions"><a class="btn btn-light btn-sm" asp-action="Preview" asp-route-id="@item.Id" target="_blank">Преглед ↗</a><a class="btn btn-light btn-sm" asp-action="Edit" asp-route-id="@item.Id" target="_blank">Редакция</a></div>
+        <form asp-action="StartTestSite" method="post" class="template-migrate-form">
+            <input type="hidden" name="id" value="@item.Id" />
+            <input class="input" name="testDomain" placeholder="@(item.Slug)-test.siteflow.local" />
+            <button class="btn btn-primary btn-sm">Стартирай тестов сайт</button>
+        </form></div>
+    </article>
+}
+</div>
+
+@if (hiddenTemplates.Any())
+{
+    <details class="card top-gap">
+        <summary><strong>Скрити шаблони за бъдещи типове сайтове</strong><small> Не се показват в чатбота.</small></summary>
+        <div class="template-hidden-list">
+        @foreach (var item in hiddenTemplates)
+        {
+            <div><strong>@item.Name</strong><span>@item.Industry</span><a class="btn btn-light btn-sm" asp-action="Edit" asp-route-id="@item.Id">Редакция</a></div>
+        }
+        </div>
+    </details>
+}

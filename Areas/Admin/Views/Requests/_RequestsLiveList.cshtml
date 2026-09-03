@@ -1,0 +1,67 @@
+@model List<WebsiteRequest>
+@{
+    var returnUrl = ViewBag.ReturnUrl as string ?? "/Admin/Requests";
+}
+
+<div class="request-inbox-summary">
+    <div class="domain-help-summary"><strong>@Model.Count(x => x.NeedsDomainHelp && string.IsNullOrWhiteSpace(x.AssignedToUserId))</strong><span>нужда от помощ</span></div>
+    <div><strong>@Model.Count(x => x.Status == RequestStatus.Waiting)</strong><span>непоети</span></div>
+    <div><strong>@Model.Count(x => x.Status == RequestStatus.InContact)</strong><span>в контакт</span></div>
+    <div><strong>@Model.Count(x => x.Status == RequestStatus.ForDesigner)</strong><span>за дизайнер</span></div>
+    <div><strong>@Model.Count(x => x.Status == RequestStatus.ForAdmin)</strong><span>за sys admin</span></div>
+    <div><strong>@Model.Count(x => x.Status == RequestStatus.NeedsAttention)</strong><span>внимание</span></div>
+</div>
+<div class="table-wrap">
+    <table class="requests-table">
+        <thead><tr><th>ID</th><th>Клиент</th><th>Контакт</th><th>Тип</th><th>Шаблон</th><th>Домейн</th><th>Статус</th><th>Отговорник</th><th>Следващо действие</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var item in Model)
+        {
+            var ownerClass = DisplayLabels.OwnerColorClass(item.AssignedToUser);
+            var helpClass = item.NeedsDomainHelp && string.IsNullOrWhiteSpace(item.AssignedToUserId) ? "needs-domain-help" : item.NeedsDomainHelp ? "has-domain-help" : "";
+            <tr class="request-owner-row @ownerClass @helpClass">
+                <td>
+                    #REQ-@item.Id.ToString("0000")
+                    <small>@item.CreatedAtUtc.ToLocalTime().ToString("g")</small>
+                    @if (item.NeedsDomainHelp) { <span class="domain-help-badge @(string.IsNullOrWhiteSpace(item.AssignedToUserId) ? "" : "resolved")">Помощ за домейн</span> }
+                </td>
+                <td><strong>@item.CompanyName</strong><small>@(string.IsNullOrWhiteSpace(item.NeispuoCode) ? item.ContactName : $"НЕИСПУО: {item.NeispuoCode}")</small></td>
+                <td>@item.Email<small>@(string.IsNullOrWhiteSpace(item.Phone) ? "без телефон" : item.Phone)</small></td>
+                <td>@item.WebsiteType</td>
+                <td>@(item.WebsiteTemplate?.Name ?? "—")</td>
+                <td>@(string.IsNullOrWhiteSpace(item.DomainName) ? item.DomainChoice : item.DomainName)</td>
+                <td><span class="pill @DisplayLabels.RequestStatusClass(item.Status)">@DisplayLabels.RequestStatusLabel(item.Status)</span>@if (!string.IsNullOrWhiteSpace(item.PendingArchiveAction)) { <span class="approval-pending-badge">Чака @(item.PendingArchiveAction == "Delete" ? "изтриване" : "архивиране")</span> }</td>
+                <td><span class="owner-chip @ownerClass">@(item.AssignedToUser?.DisplayName ?? "Непоета")</span><small>@(item.AssignedToUser?.Department ?? "чака човек от екипа")</small></td>
+                <td><small>@(item.NeedsDomainHelp && string.IsNullOrWhiteSpace(item.AssignedToUserId) ? "Call Center да поеме и да помогне за домейна." : DisplayLabels.RequestStatusDescription(item.Status))</small></td>
+                <td>
+                    <div class="table-actions">
+                        <a class="btn btn-light btn-sm" asp-action="Details" asp-route-id="@item.Id">Отвори</a>
+                        @if (string.IsNullOrWhiteSpace(item.AssignedToUserId))
+                        {
+                            <form asp-action="Take" method="post">
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <button class="btn btn-primary btn-sm @(item.NeedsDomainHelp ? "domain-help-take" : "")">@(item.NeedsDomainHelp ? "Поеми сега" : "Поеми")</button>
+                            </form>
+                        }
+                        <a class="btn btn-light btn-sm" asp-action="Edit" asp-route-id="@item.Id">Редакция</a>
+                        @if (string.IsNullOrWhiteSpace(item.PendingArchiveAction))
+                        {
+                            <form asp-action="Archive" method="post"><input type="hidden" name="id" value="@item.Id" /><button class="btn btn-light btn-sm">Заяви архив</button></form>
+                            <form asp-action="Delete" method="post" onsubmit="return confirm('Ще бъде изпратено искане до друг супер админ. Продължавате ли?')"><input type="hidden" name="id" value="@item.Id" /><button class="btn btn-light btn-sm danger-text">Заяви изтриване</button></form>
+                        }
+                        else
+                        {
+                            <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Archive" asp-action="Index">Чака одобрение</a>
+                        }
+                    </div>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+@if (!Model.Any())
+{
+    <div class="empty">Няма заявки по тези критерии.</div>
+}

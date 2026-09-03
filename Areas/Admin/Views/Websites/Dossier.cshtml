@@ -1,0 +1,183 @@
+@model ClientDossierViewModel
+@{
+    ViewData["Title"] = "Клиентско досие";
+    var stages = new[] { "Контакт", "Тестов домейн", "Миграция", "Дизайн", "Публикуване" };
+    var templateSlug = Model.Website.WebsiteTemplate?.Slug?.ToLowerInvariant() ?? "";
+    var previewFamily = templateSlug.Contains("gradina") || templateSlug.Contains("montesori") ? "kindergarten" : templateSlug.Contains("akadem") || templateSlug.Contains("universitet") || templateSlug.Contains("fakultet") ? "university" : templateSlug.Contains("chitalishte") || templateSlug.Contains("kulturen") || templateSlug.Contains("scena") ? "culture" : "school";
+    var previewImage = $"/images/templates/{previewFamily}-hero.png";
+    var accent = Model.Website.WebsiteTemplate?.Accent ?? "#4f46e5";
+}
+
+<div class="dossier-breadcrumb"><a asp-action="Index">Сайтове</a><span>/</span><strong>Клиентско досие</strong></div>
+<div class="dossier-hero">
+    <div>
+        <div class="dossier-title-line"><h1>@Model.Client.CompanyName</h1><span class="pill @DossierStatusClass(Model)">@DossierStatusLabel(Model)</span></div>
+        <p>
+            @if (!string.IsNullOrWhiteSpace(Model.Request?.NeispuoCode)) { <span>НЕИСПУО: @Model.Request.NeispuoCode</span> }
+            <span>Контакт: @(string.IsNullOrWhiteSpace(Model.Client.ContactName) ? Model.Request?.ContactName ?? "не е посочен" : Model.Client.ContactName)</span>
+            @if (!string.IsNullOrWhiteSpace(Model.Client.ContactPhone)) { <span>Тел: @Model.Client.ContactPhone</span> }
+            <span>Имейл: @(string.IsNullOrWhiteSpace(Model.Client.ContactEmail) ? Model.Request?.Email : Model.Client.ContactEmail)</span>
+        </p>
+    </div>
+    <div class="hero-actions">
+        <a class="btn btn-light" href="/site/@Model.Client.Slug" target="_blank">Отвори сайта</a>
+        <a class="btn btn-primary" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id">Визуален редактор</a>
+    </div>
+</div>
+
+<section class="dossier-stage-track" aria-label="Етап на проекта">
+    @for (var i = 0; i < stages.Length; i++)
+    {
+        var stageClass = Model.IsCompleted || i < Model.CurrentStage ? "complete" : i == Model.CurrentStage ? "active" : "future";
+        <div class="dossier-stage @stageClass">
+            <span>@(Model.IsCompleted || i < Model.CurrentStage ? "✓" : (i + 1).ToString())</span>
+            <div><strong>@stages[i]</strong><small>@(Model.IsCompleted || i < Model.CurrentStage ? "Завършено" : i == Model.CurrentStage ? "В процес" : "Предстои")</small></div>
+        </div>
+    }
+</section>
+
+<div class="dossier-layout">
+    <div class="dossier-main-column">
+        <section class="card dossier-overview">
+            <div class="dossier-summary">
+                <h3>Обобщение</h3>
+                <dl>
+                    <div><dt>Домейн</dt><dd>@(string.IsNullOrWhiteSpace(Model.Website.Domain) ? "Не е зададен" : Model.Website.Domain)</dd></div>
+                    <div><dt>Шаблон</dt><dd>@(Model.Website.WebsiteTemplate?.Name ?? "Индивидуален дизайн")</dd></div>
+                    <div><dt>Краен работен срок</dt><dd>@(Model.ProjectDeadlineUtc?.ToLocalTime().ToString("dd.MM.yyyy") ?? "Не е зададен")</dd></div>
+                    <div><dt>Статус на сайта</dt><dd><span class="pill">@DisplayLabels.WebsiteStatusLabel(Model.Website.Status)</span></dd></div>
+                    <div><dt>Последна проверка</dt><dd>@(Model.Website.LastScanAtUtc?.ToLocalTime().ToString("dd.MM.yyyy, HH:mm") ?? "Няма проверка")</dd></div>
+                    <div><dt>Клиентски потребители</dt><dd>@Model.ClientUsers.Count</dd></div>
+                </dl>
+            </div>
+            <a class="dossier-site-preview" href="/site/@Model.Client.Slug" target="_blank" style="--dossier-accent:@accent;--dossier-image:url('@previewImage')">
+                <div class="dossier-site-browser"><i></i><i></i><i></i><small>@(string.IsNullOrWhiteSpace(Model.Website.Domain) ? "тестов сайт" : Model.Website.Domain)</small></div>
+                <div class="dossier-site-image"><span>@(Model.Website.WebsiteTemplate?.Industry ?? "Институционален сайт")</span><strong>@Model.Client.CompanyName</strong></div>
+                <div class="dossier-site-menu"><i></i><i></i><i></i><i></i></div>
+            </a>
+        </section>
+
+        <section class="card" id="history">
+            <div class="card-head"><div><h3>Последни действия</h3><small>Обща история от заявката, екипа, CMS и AI мониторинга.</small></div></div>
+            <div class="dossier-activity-list">
+                @foreach (var activity in Model.Activities)
+                {
+                    <div class="dossier-activity @activity.ActorClass">
+                        <i></i>
+                        <strong>@activity.ActorName</strong>
+                        <span>@activity.Description</span>
+                        <time>@activity.OccurredAtUtc.ToLocalTime().ToString("dd.MM.yyyy, HH:mm")</time>
+                    </div>
+                }
+                @if (!Model.Activities.Any()) { <div class="empty">Все още няма записани действия по този обект.</div> }
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-head"><div><h3>Задачи по обекта</h3><small>Активна и завършена работа на екипа по този клиент.</small></div><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Team">Всички задачи</a></div>
+            <div class="table-wrap">
+                <table class="dossier-task-table">
+                    <thead><tr><th>Задача</th><th>Назначен</th><th>Роля</th><th>Краен срок</th><th>Статус</th></tr></thead>
+                    <tbody>
+                    @foreach (var task in Model.Tasks.Take(8))
+                    {
+                        var ownerClass = DisplayLabels.OwnerColorClass(task.AssignedToUser);
+                        <tr>
+                            <td><strong>@task.Title</strong><small>@DisplayLabels.WorkPriorityLabel(task.Priority) приоритет</small></td>
+                            <td>@(task.AssignedToUser?.DisplayName ?? "Няма")</td>
+                            <td><span class="owner-chip @ownerClass">@RoleLabel(task.AssignedToUser)</span></td>
+                            <td>@(task.DueAtUtc?.ToLocalTime().ToString("dd.MM.yyyy") ?? "без срок")</td>
+                            <td><span class="pill @DisplayLabels.WorkStatusClass(task.Status)">@DisplayLabels.WorkStatusLabel(task.Status)</span></td>
+                        </tr>
+                    }
+                    @if (!Model.Tasks.Any()) { <tr><td colspan="5"><div class="empty">Няма задачи, свързани с този обект.</div></td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <aside class="dossier-side-column">
+        <section class="card">
+            <div class="card-head"><div><h3>Екип по обекта</h3><small>Всеки вижда кой работи и какво може да поеме.</small></div></div>
+            <div class="dossier-team-list">
+                @foreach (var member in Model.Staff)
+                {
+                    var ownerClass = DisplayLabels.OwnerColorClass(member);
+                    var memberTasks = Model.Tasks.Where(x => x.AssignedToUserId == member.Id && x.Status != WorkStatus.Done).ToList();
+                    <div>
+                        <span class="owner-chip @ownerClass">@RoleLabel(member)</span>
+                        <strong>@member.DisplayName</strong>
+                        <small>@(memberTasks.Any(x => x.Status == WorkStatus.InProgress) ? "В работа" : memberTasks.Any() ? "Има задача" : "Свободен")</small>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="card">
+            <h3>Бързи действия</h3>
+            <div class="dossier-quick-actions">
+                <a asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id"><span>✦</span>Визуален редактор</a>
+                <a asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@Model.Website.Id" asp-route-device="desktop"><span>↗</span>Преглед на сайта</a>
+                <a asp-area="Admin" asp-controller="ClientCms" asp-action="Index" asp-route-clientId="@Model.Client.Id"><span>▦</span>Редактирай CMS</a>
+                <a asp-area="Admin" asp-controller="Migration" asp-action="Index" asp-route-websiteId="@Model.Website.Id"><span>↗</span>Миграция и пускане</a>
+                <a asp-action="Edit" asp-route-id="@Model.Website.Id"><span>⚙</span>Настройки и домейн</a>
+                @if (Model.Request is not null) { <a asp-area="Admin" asp-controller="Requests" asp-action="Details" asp-route-id="@Model.Request.Id"><span>✉</span>Отвори заявката</a> }
+                <a href="#history"><span>↻</span>История на обекта</a>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-head"><div><h3>Файлове към обекта</h3><small>Технически файлове и материали за сайта.</small></div></div>
+            <form asp-action="UploadDossierFile" method="post" enctype="multipart/form-data" class="dossier-upload-form">
+                <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                <label class="btn btn-light btn-sm" for="dossierFile">Качи файл</label>
+                <input id="dossierFile" type="file" name="file" onchange="this.form.submit()" />
+            </form>
+            <div class="dossier-file-list">
+                @foreach (var file in Model.Files.Take(5))
+                {
+                    <a href="@file.Url" target="_blank">
+                        <span>@FileType(file)</span>
+                        <div><strong>@file.FileName</strong><small>@FormatBytes(file.SizeBytes) · @file.UploadedAtUtc.ToLocalTime().ToString("dd.MM.yyyy, HH:mm")</small></div>
+                        <b>⋮</b>
+                    </a>
+                }
+                @if (!Model.Files.Any()) { <div class="empty">Няма добавени файлове.</div> }
+            </div>
+            <a class="dossier-all-link" asp-area="Admin" asp-controller="ClientCms" asp-action="Index" asp-route-clientId="@Model.Client.Id">Виж цялата галерия →</a>
+        </section>
+    </aside>
+</div>
+
+@functions {
+    private static string DossierStatusLabel(ClientDossierViewModel model) => model.IsCompleted ? "Онлайн" : model.Website.Status == WebsiteStatus.Critical ? "Нужда от внимание" : "В процес";
+    private static string DossierStatusClass(ClientDossierViewModel model) => model.IsCompleted ? "success" : model.Website.Status == WebsiteStatus.Critical ? "critical" : "normal";
+
+    private static string RoleLabel(ApplicationUser? user)
+    {
+        if (user is null) return "Няма роля";
+        var profile = $"{user.Department} {user.JobTitle}".ToLowerInvariant();
+        if (profile.Contains("call")) return "Call Center";
+        if (profile.Contains("sys") || profile.Contains("infrastructure")) return "Sys Admin";
+        if (profile.Contains("design")) return "Web Designer";
+        if (profile.Contains("qa") || profile.Contains("quality")) return "QA";
+        return string.IsNullOrWhiteSpace(user.JobTitle) ? "Екип" : user.JobTitle;
+    }
+
+    private static string FileType(MediaAsset file)
+    {
+        if (file.ContentType.StartsWith("image")) return "IMG";
+        if (file.ContentType.StartsWith("video")) return "VID";
+        var extension = System.IO.Path.GetExtension(file.FileName).TrimStart('.').ToUpperInvariant();
+        return string.IsNullOrWhiteSpace(extension) ? "FILE" : extension[..Math.Min(extension.Length, 4)];
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes <= 0) return "външен файл";
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024d:0.#} KB";
+        return $"{bytes / 1024d / 1024d:0.#} MB";
+    }
+}

@@ -1,0 +1,6 @@
+@model AdminDashboardViewModel
+
+<article class="stat"><span>🌐</span><strong>@Model.ActiveSites</strong><small>Активни сайтове</small></article>
+<article class="stat"><span>🤖</span><strong>@Model.OpenIncidents</strong><small>Отворени сигнали</small><em>@Model.CriticalIncidents критични</em></article>
+<article class="stat"><span>📨</span><strong>@Model.NewRequests</strong><small>Заявки за внимание</small></article>
+<article class="stat"><span>⚡</span><strong>@(Model.AverageUptime)%</strong><small>Среден uptime</small></article>

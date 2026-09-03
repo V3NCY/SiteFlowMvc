@@ -1,0 +1,159 @@
+@model AdminDashboardViewModel
+@{
+    ViewData["Title"] = "Табло";
+    var currentUserId = ViewBag.CurrentUserId as string;
+}
+<div class="hero">
+    <div><h1>Операции за клиентски сайтове</h1><p>Заявки, активни сайтове, задачи на екипа и мониторинг в едно работно място.</p></div>
+    <div class="hero-actions"><a class="btn btn-light" asp-area="" asp-controller="Chatbot" asp-action="Index" target="_blank">✦ Отвори чатбота</a><form asp-action="RunScan" method="post"><button class="btn btn-primary">↻ Пусни мониторинг</button></form></div>
+</div>
+<div class="stats" data-live-region data-live-url="@Url.Action("StatsLive", "Dashboard", new { area = "Admin" })">
+    <partial name="_DashboardStats" model="Model" />
+</div>
+<div class="grid two dashboard-overview-grid">
+    <section class="card" data-live-region data-live-url="@Url.Action("RequestsLive", "Dashboard", new { area = "Admin" })">
+        <partial name="_DashboardRequests" model="Model" />
+    </section>
+    <section class="card">
+        <div class="card-head"><div><h3>AI мониторинг</h3><small>Автоматично открити нерешени сигнали</small></div><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="System">Отвори</a></div>
+        <div class="dashboard-incident-list">
+        @foreach (var incident in Model.LatestIncidents)
+        {
+            var severityClass = IncidentSeverityClass(incident.Severity);
+            <article class="dashboard-incident-card @severityClass">
+                <div class="incident-badge">@IncidentSeverityLabel(incident.Severity)</div>
+                <h4>@incident.Title</h4>
+                <p>@incident.Website.Domain · @incident.Category · @incident.DetectedAtUtc.ToLocalTime().ToString("dd.MM, HH:mm")</p>
+                <div class="incident-owner">
+                    <span>@(incident.AssignedToUser?.DisplayName ?? "AI мониторинг")</span>
+                    <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="System">Отвори</a>
+                </div>
+            </article>
+        }
+        @if (!Model.LatestIncidents.Any()) { <div class="empty">Няма нерешени сигнали.</div> }
+        </div>
+    </section>
+</div>
+<section class="card top-gap">
+    <div class="card-head"><div><h3>Активни сайтове</h3><small>Бърз достъп до клиентската част, CMS детайли и преглед за различни устройства.</small></div><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="ClientCms">Клиентски CMS</a></div>
+    <div class="table-wrap"><table><thead><tr><th>Сайт</th><th>Шаблон</th><th>Статус</th><th>Uptime</th><th>Последна проверка</th><th></th></tr></thead><tbody>
+    @foreach (var site in Model.Websites) {
+        <tr>
+            <td><strong>@site.ClientAccount.CompanyName</strong><small>@site.Domain</small></td>
+            <td>@(site.WebsiteTemplate?.Name ?? "по избор")</td>
+            <td><span class="pill">@DisplayLabels.WebsiteStatusLabel(site.Status)</span></td>
+            <td>@site.UptimePercent%</td>
+            <td>@(site.LastScanAtUtc?.ToLocalTime().ToString("g") ?? "няма")</td>
+            <td><div class="table-actions"><a class="btn btn-primary btn-sm" asp-area="Admin" asp-controller="Websites" asp-action="Dossier" asp-route-id="@site.Id">Досие</a><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="ClientCms" asp-action="Index" asp-route-clientId="@site.ClientAccountId">CMS</a><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@site.Id" asp-route-device="desktop">Десктоп</a><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@site.Id" asp-route-device="tablet">Таблет</a><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@site.Id" asp-route-device="mobile">Мобилен</a></div></td>
+        </tr>
+    }
+    </tbody></table></div>
+</section>
+<section class="card top-gap">
+    <div class="card-head">
+        <div>
+            <h3>Задачи на екипа</h3>
+            <small>Само конкретни действия, насочени към човек от екипа.</small>
+        </div>
+        <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Team">Отвори екипа</a>
+    </div>
+    <div class="team-task-summary">
+        <div><strong>@Model.TeamOrders.Count(x => x.Status == WorkStatus.Queued)</strong><span>чакат старт</span></div>
+        <div><strong>@Model.TeamOrders.Count(x => x.Status == WorkStatus.InProgress)</strong><span>в работа</span></div>
+        <div><strong>@Model.TeamOrders.Count(x => x.Status == WorkStatus.Blocked)</strong><span>блокирани</span></div>
+        <div><strong>@Model.TeamOrders.Count(x => x.Priority == WorkPriority.Critical)</strong><span>критични</span></div>
+    </div>
+    <div class="team-task-board">
+    @foreach (var order in Model.TeamOrders)
+    {
+        var dueClass = DueClass(order.DueAtUtc);
+        <article class="team-task-card @DisplayLabels.WorkStatusClass(order.Status) priority-@DisplayLabels.WorkPriorityClass(order.Priority)">
+            <div class="team-task-stripe"></div>
+            <div class="team-task-main">
+                <div class="team-task-topline">
+                    <span class="task-kind @TaskKindClass(order)">@TaskKindLabel(order)</span>
+                    <span class="pill @DisplayLabels.WorkPriorityClass(order.Priority)">@DisplayLabels.WorkPriorityLabel(order.Priority)</span>
+                    <span class="team-task-due @dueClass">@DueLabel(order.DueAtUtc)</span>
+                </div>
+                <h4>@order.Title</h4>
+                <p>@DisplayLabels.WorkStatusDescription(order.Status)</p>
+                <div class="team-task-meta">
+                    <span><b>Клиент</b>@(order.ClientAccount?.CompanyName ?? "Вътрешна задача")</span>
+                    <span><b>Отговорник</b>@(order.AssignedToUser?.DisplayName ?? "Няма")</span>
+                    <span><b>Статус</b>@DisplayLabels.WorkStatusLabel(order.Status)</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(order.Notes))
+                {
+                    <details class="team-task-notes"><summary>Бележки</summary><p>@order.Notes</p></details>
+                }
+            </div>
+            <form asp-action="UpdateTeamOrder" method="post" class="team-task-actions">
+                <input type="hidden" name="id" value="@order.Id" />
+                <select class="input" name="status">
+                    @foreach (var status in Enum.GetValues<WorkStatus>())
+                    {
+                        <option value="@status" selected="@(order.Status == status ? "selected" : null)">@DisplayLabels.WorkStatusLabel(status)</option>
+                    }
+                </select>
+                <button class="btn btn-primary btn-sm">Обнови</button>
+            </form>
+        </article>
+    }
+    @if (!Model.TeamOrders.Any())
+    {
+        <div class="empty">Няма активни задачи към екипа.</div>
+    }
+    </div>
+</section>
+
+@functions {
+    private static string DueLabel(DateTime? dueAtUtc)
+    {
+        if (dueAtUtc is null) return "без срок";
+        var due = dueAtUtc.Value.ToLocalTime();
+        var days = (due.Date - DateTime.Now.Date).Days;
+        if (days < 0) return $"просрочено с {Math.Abs(days)} дни";
+        if (days == 0) return $"днес, {due:HH:mm}";
+        if (days == 1) return "утре";
+        return due.ToString("dd.MM, HH:mm");
+    }
+
+    private static string DueClass(DateTime? dueAtUtc)
+    {
+        if (dueAtUtc is null) return "neutral";
+        var days = (dueAtUtc.Value.ToLocalTime().Date - DateTime.Now.Date).Days;
+        if (days < 0) return "overdue";
+        if (days <= 1) return "soon";
+        return "neutral";
+    }
+
+    private static string IncidentSeverityClass(IncidentSeverity severity)
+    {
+        if (severity == IncidentSeverity.Critical) return "critical";
+        if (severity == IncidentSeverity.Warning) return "warning";
+        return "info";
+    }
+
+    private static string IncidentSeverityLabel(IncidentSeverity severity)
+    {
+        if (severity == IncidentSeverity.Critical) return "Критичен";
+        if (severity == IncidentSeverity.Warning) return "Внимание";
+        return "Инфо";
+    }
+
+    private static string TaskKindLabel(TeamOrder order)
+    {
+        var text = $"{order.Title} {order.Notes}".ToLowerInvariant();
+        if (text.Contains("req-")) return "Заявка";
+        if (text.Contains("incident") || text.Contains("error") || text.Contains("500") || text.Contains("dns") || text.Contains("problem") || text.Contains("сигнал") || text.Contains("проблем")) return "Проблем";
+        return "Вътрешна";
+    }
+
+    private static string TaskKindClass(TeamOrder order)
+    {
+        var label = TaskKindLabel(order);
+        if (label == "Заявка") return "request";
+        if (label == "Проблем") return "incident";
+        return "internal";
+    }
+}

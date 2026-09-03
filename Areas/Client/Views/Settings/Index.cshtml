@@ -1,0 +1,7 @@
+@model Website
+@{
+    ViewData["Title"] = "Настройки";
+    var canManage = ViewBag.CanManage as bool? ?? true;
+}
+<div class="hero"><div><h1>Настройки на сайта</h1><p>Клиентските настройки са ограничени до безопасните части на портала.</p></div></div>
+<section class="card narrow"><form asp-action="Index" method="post" class="form-stack"><input type="hidden" name="id" value="@Model.Id" /><label>Домейн</label><input class="input" value="@Model.Domain" disabled /><label>Език по подразбиране</label><select class="input" asp-for="DefaultLanguage" disabled="@(!canManage ? "disabled" : null)"><option value="bg">Български</option><option value="en">Английски</option></select><div class="notice">Сървър, DNS, SSL, код на шаблона, плъгини и мониторинг се управляват от SiteFlow администраторите.</div>@if (canManage) { <button class="btn btn-primary">Запази настройките</button> } else { <div class="notice">Само клиентски админ може да променя настройките.</div> }</form></section>

@@ -1,0 +1,130 @@
+@model PublicWebsiteViewModel
+@{
+    Layout = null;
+    var accent = Model.Website.WebsiteTemplate?.Accent;
+    if (string.IsNullOrWhiteSpace(accent)) accent = "#4f46e5";
+    var pageTitle = string.IsNullOrWhiteSpace(Model.CurrentPage.MetaTitle) ? Model.CurrentPage.Title : Model.CurrentPage.MetaTitle;
+    var description = Model.CurrentPage.MetaDescription ?? string.Empty;
+    var isAdminEditor = User.IsInRole("Admin") || User.IsInRole("Staff");
+    var isMaintenancePreview = Model.Website.MaintenanceMode;
+    var languageHome = Model.NavigationPages.FirstOrDefault(x => !x.ParentPageId.HasValue) ?? Model.CurrentPage;
+    var languageHomeUrl = string.IsNullOrWhiteSpace(languageHome.Slug) ? $"/site/{Model.Client.Slug}" : $"/site/{Model.Client.Slug}/{languageHome.Slug}";
+}
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@pageTitle</title>
+    @if (!string.IsNullOrWhiteSpace(description))
+    {
+        <meta name="description" content="@description" />
+    }
+    @if (Model.CurrentPage.NoIndex || Model.IsPreview)
+    {
+        <meta name="robots" content="noindex,nofollow" />
+    }
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <style>:root{--website-accent:@accent;}</style>
+</head>
+<body class="website-view-shell">
+    @if (Model.IsPreview || isAdminEditor || isMaintenancePreview)
+    {
+        <div class="website-preview-bar">
+            <div>
+                <strong>@(isMaintenancePreview ? "Режим поддръжка" : isAdminEditor ? "SiteFlow Super Admin" : "Режим преглед")</strong>
+                <span>@(isMaintenancePreview ? "Публичните посетители виждат страница за поддръжка. Вие разглеждате сайта като редактор." : isAdminEditor ? "Редактирате с пълен достъп до сайта." : "Черновите са видими само за вас.")</span>
+            </div>
+            <div class="website-preview-actions">
+                @if (isAdminEditor)
+                {
+                    <a class="website-preview-back" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id" asp-route-pageId="@Model.CurrentPage.Id">✦ Редактирай визуално</a>
+                    <a class="website-preview-back" asp-area="Admin" asp-controller="Websites" asp-action="Dossier" asp-route-id="@Model.Website.Id">Към досието</a>
+                }
+                else
+                {
+                    <a class="website-preview-back" asp-area="Client" asp-controller="Builder" asp-action="Edit" asp-route-pageId="@Model.CurrentPage.Id">Редактирай визуално</a>
+                    <a class="website-preview-back" asp-area="Client" asp-controller="Dashboard" asp-action="Index">← Към таблото</a>
+                }
+            </div>
+        </div>
+    }
+
+    <header class="website-header">
+        <div class="website-container website-header-inner">
+            <a class="website-logo" href="@languageHomeUrl">
+                <span>@Model.Client.CompanyName.Substring(0, 1).ToUpperInvariant()</span>
+                <strong>@Model.Client.CompanyName</strong>
+            </a>
+            <nav class="website-nav" aria-label="Main navigation">
+                @foreach (var navPage in Model.NavigationPages)
+                {
+                    var href = Model.IsPreview
+                        ? Url.Action("Preview", "Website", new { area = "Client", page = navPage.Slug })
+                        : (string.IsNullOrWhiteSpace(navPage.Slug) ? $"/site/{Model.Client.Slug}" : $"/site/{Model.Client.Slug}/{navPage.Slug}");
+                    <a class="@(navPage.Id == Model.CurrentPage.Id ? "active" : "") @(navPage.ParentPageId.HasValue ? "subpage" : "")" href="@href">
+                        @navPage.Title
+                        @if (Model.IsPreview && navPage.Status != ContentStatus.Published)
+                        {
+                            <small>Draft</small>
+                        }
+                    </a>
+                }
+                @if (Model.AvailableModules.Contains("News")) { <a href="/site/@Model.Client.Slug/novini">Новини</a> }
+                @if (Model.AvailableModules.Contains("Event")) { <a href="/site/@Model.Client.Slug/subitia">Събития</a> }
+                @if (Model.AvailableModules.Contains("Document")) { <a href="/site/@Model.Client.Slug/dokumenti">Документи</a> }
+            </nav>
+            @if (!string.IsNullOrWhiteSpace(Model.Client.ContactEmail))
+            {
+                <a class="website-contact" href="mailto:@Model.Client.ContactEmail">Контакт</a>
+            }
+        </div>
+    </header>
+
+    <main>
+        <section class="website-page-hero">
+            <div class="website-container">
+                <span class="website-kicker">@Model.Website.Name</span>
+                <h1>@Model.CurrentPage.Title</h1>
+                @if (!string.IsNullOrWhiteSpace(Model.Website.Domain))
+                {
+                    <p>@Model.Website.Domain</p>
+                }
+            </div>
+        </section>
+
+        <section class="website-content-section">
+            <div class="website-container website-content">
+                @Html.Raw(Model.CurrentPage.BodyHtml)
+            </div>
+        </section>
+
+        <section class="website-cta-section">
+            <div class="website-container website-cta">
+                <div>
+                    <span class="website-kicker">Нужна ви е информация?</span>
+                    <h2>Свържете се с @Model.Client.CompanyName</h2>
+                    <p>Използвайте контактите по-долу и екипът ще ви отговори.</p>
+                </div>
+                <div class="website-cta-actions">
+                    @if (!string.IsNullOrWhiteSpace(Model.Client.ContactEmail))
+                    {
+                        <a class="website-primary-button" href="mailto:@Model.Client.ContactEmail">@Model.Client.ContactEmail</a>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model.Client.ContactPhone))
+                    {
+                        <a class="website-secondary-button" href="tel:@Model.Client.ContactPhone">@Model.Client.ContactPhone</a>
+                    }
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="website-footer">
+        <div class="website-container website-footer-inner">
+            <div><strong>@Model.Client.CompanyName</strong><span>© @DateTime.Now.Year</span></div>
+            <span>Изграден със SiteFlow</span>
+        </div>
+    </footer>
+</body>
+</html>

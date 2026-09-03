@@ -1,0 +1,4 @@
+@model List<CmsPageRevision>
+@{ var historyPage = ViewBag.Page as CmsPage; var canEdit = ViewBag.CanEdit as bool? ?? false; ViewData["Title"] = "История на версиите"; }
+<div class="hero"><div><h1>История на версиите</h1><p>@historyPage?.Title</p></div><a class="btn btn-light" asp-action="Index">← Страници</a></div>
+<section class="card"><div class="revision-list">@foreach (var revision in Model) { <article><div><span class="pill">@revision.Action</span><strong>@revision.Title</strong><small>@revision.CreatedAtUtc.ToLocalTime().ToString("g") · @revision.Status</small></div>@if (canEdit) { <form asp-action="RestoreRevision" method="post" onsubmit="return confirm('Да възстановя ли тази версия?')"><input type="hidden" name="id" value="@revision.Id" /><button class="btn btn-light btn-sm">Възстанови</button></form> }</article> }@if (!Model.Any()) { <div class="empty">Все още няма предишни версии.</div> }</div></section>

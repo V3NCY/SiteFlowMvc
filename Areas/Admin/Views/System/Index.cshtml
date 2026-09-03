@@ -1,0 +1,17 @@
+@model SystemViewModel
+@{
+    ViewData["Title"] = "System";
+    var staff = ViewBag.Staff as IList<ApplicationUser> ?? new List<ApplicationUser>();
+}
+<div class="hero"><div><h1>AI monitoring & incidents</h1><p>Track website health, human ownership and probable causes from one place.</p></div><form asp-action="RunScan" method="post"><button class="btn btn-primary">↻ Run full scan</button></form></div>
+<div class="stats"><article class="stat"><span>🟢</span><strong>@Model.Healthy</strong><small>Healthy / ready</small></article><article class="stat"><span>🟠</span><strong>@Model.Warning</strong><small>Warning</small></article><article class="stat"><span>🔴</span><strong>@Model.Critical</strong><small>Critical</small></article><article class="stat"><span>🌐</span><strong>@Model.Total</strong><small>Monitored websites</small></article></div>
+<div class="grid monitoring">
+    <section class="card"><div class="card-head"><div><h3>Open incidents</h3><small>Evidence first; AI diagnosis is a replaceable analysis layer</small></div></div><div class="incident-list">
+    @foreach (var incident in Model.Incidents) {
+        <article class="incident"><div class="incident-icon @incident.Severity.ToString().ToLowerInvariant()">!</div><div class="incident-main"><div class="card-head"><div><h3>@incident.Title</h3><small>@incident.Website.ClientAccount.CompanyName · @incident.Website.Domain · @incident.DetectedAtUtc.ToLocalTime().ToString("g")</small></div><span class="pill @incident.Severity.ToString().ToLowerInvariant()">@incident.Severity</span></div><p>@incident.Description</p><div class="ai-box"><strong>✦ AI diagnosis</strong><p>@incident.AiDiagnosis</p></div>
+            <form asp-action="UpdateIncident" method="post" class="inline-form"><input type="hidden" name="id" value="@incident.Id" /><select class="input" name="status">@foreach (var s in Enum.GetValues<IncidentStatus>()) { <option value="@s" selected="@(incident.Status == s ? "selected" : null)">@s</option> }</select><select class="input" name="assignedToUserId"><option value="">Unassigned</option>@foreach (var person in staff) { <option value="@person.Id" selected="@(incident.AssignedToUserId == person.Id ? "selected" : null)">@person.DisplayName</option> }</select><button class="btn btn-light">Update</button></form>
+        </div></article>
+    }
+    </div></section>
+    <section class="card"><h3>Website health</h3><div class="site-health-list">@foreach (var site in Model.Websites) { <div class="site-health"><span class="status-orb @site.Status.ToString().ToLowerInvariant()"></span><div><strong>@site.Domain</strong><p>@site.ClientAccount.CompanyName · @(site.LastResponseMs.HasValue ? $"{site.LastResponseMs} ms" : "No response")</p></div><span class="pill">@site.Status</span></div> }</div></section>
+</div>

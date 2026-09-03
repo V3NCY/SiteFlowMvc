@@ -1,0 +1,48 @@
+@model MaintenanceViewModel
+@{
+    Layout = null;
+    var accent = Model.Website.WebsiteTemplate?.Accent;
+    if (string.IsNullOrWhiteSpace(accent)) accent = "#2563eb";
+    var templateSlug = Model.Website.WebsiteTemplate?.Slug?.ToLowerInvariant() ?? string.Empty;
+    var family = templateSlug.Contains("gradina") || templateSlug.Contains("montesori")
+        ? "kindergarten"
+        : templateSlug.Contains("akadem") || templateSlug.Contains("universitet") || templateSlug.Contains("fakultet")
+            ? "university"
+            : templateSlug.Contains("chitalishte") || templateSlug.Contains("kulturen") || templateSlug.Contains("scena")
+                ? "culture"
+                : "school";
+}
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>В процес на обновяване · @Model.Client.CompanyName</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="maintenance-page" style="--maintenance-accent:@accent;--maintenance-image:url('/images/templates/@(family)-hero.png')">
+    <main class="maintenance-main">
+        <div class="maintenance-topline">
+            <a href="/site/@Model.Client.Slug" aria-label="@Model.Client.CompanyName">
+                <span>@Model.Client.CompanyName.Substring(0, 1).ToUpperInvariant()</span>
+                <strong>@Model.Client.CompanyName</strong>
+            </a>
+            <span class="maintenance-status"><i></i>Планирана поддръжка</span>
+        </div>
+        <div class="maintenance-copy">
+            <span>Обновяваме сайта</span>
+            <h1>Ще бъдем отново онлайн съвсем скоро.</h1>
+            <p>В момента извършваме планирани подобрения по сайта на @Model.Client.CompanyName. Благодарим ви за търпението.</p>
+            @if (!string.IsNullOrWhiteSpace(Model.Client.ContactEmail) || !string.IsNullOrWhiteSpace(Model.Client.ContactPhone))
+            {
+                <div class="maintenance-contacts">
+                    @if (!string.IsNullOrWhiteSpace(Model.Client.ContactEmail)) { <a href="mailto:@Model.Client.ContactEmail">@Model.Client.ContactEmail</a> }
+                    @if (!string.IsNullOrWhiteSpace(Model.Client.ContactPhone)) { <a href="tel:@Model.Client.ContactPhone">@Model.Client.ContactPhone</a> }
+                </div>
+            }
+        </div>
+        <footer><span>© @DateTime.Now.Year @Model.Client.CompanyName</span><span>Сигурно обновяване на съдържанието</span></footer>
+    </main>
+</body>
+</html>

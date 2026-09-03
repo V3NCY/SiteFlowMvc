@@ -1,0 +1,267 @@
+@model ClientCmsAdminViewModel
+@{ ViewData["Title"] = "Клиентски CMS"; }
+
+<div class="hero">
+    <div><h1>Клиентски CMS</h1><p>Редакция на дизайн, менюта, страници, снимки, настройки и клиентски достъпи за всеки сайт.</p></div>
+    <details class="create-client-details">
+        <summary class="btn btn-primary">+ Нов клиентски CMS</summary>
+        <div class="card create-client-panel">
+            <form asp-action="CreateClient" method="post" class="form-stack">
+                <label>Име на институцията</label><input class="input" name="companyName" required />
+                <label>Контактно лице</label><input class="input" name="contactName" />
+                <label>Контактен имейл</label><input class="input" name="contactEmail" type="email" />
+                <label>Домейн</label><input class="input" name="domain" placeholder="example.bg" />
+                <label>Шаблон</label><select class="input" name="websiteTemplateId"><option value="">По избор / по-късно</option>@foreach (var template in Model.Templates) { <option value="@template.Id">@template.Name — @template.Industry</option> }</select>
+                <button class="btn btn-primary top-gap">Създай CMS</button>
+            </form>
+        </div>
+    </details>
+</div>
+
+<div class="cms-master">
+    <aside class="card client-picker">
+        <div class="card-head"><div><h3>Сайтове</h3><small>@Model.Clients.Count клиентски профила</small></div><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Websites">Всички</a></div>
+        <div class="client-list">
+        @foreach (var client in Model.Clients) {
+            <a class="client-row @(Model.SelectedClient?.Id == client.Id ? "active" : "")" asp-action="Index" asp-route-clientId="@client.Id">
+                <span>@client.CompanyName.Substring(0, Math.Min(2, client.CompanyName.Length)).ToUpperInvariant()</span>
+                <div><strong>@client.CompanyName</strong><small>@client.ContactEmail</small></div>
+            </a>
+        }
+        </div>
+    </aside>
+
+    <section class="card">
+    @if (Model.SelectedClient is null || Model.Website is null) {
+        <div class="empty">Няма избран сайт.</div>
+    }
+    else {
+        <div class="card-head">
+            <div><h2>@Model.SelectedClient.CompanyName</h2><small>@(string.IsNullOrWhiteSpace(Model.Website.Domain) ? "няма домейн" : Model.Website.Domain) · @DisplayLabels.WebsiteStatusLabel(Model.Website.Status) · @(Model.Website.WebsiteTemplate?.Name ?? "шаблон по избор")</small></div>
+            <div class="actions"><a class="btn btn-primary btn-sm" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id">Визуален редактор</a><a class="btn btn-light btn-sm" href="/site/@Model.SelectedClient.Slug" target="_blank">Отвори сайта</a><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@Model.Website.Id" asp-route-device="desktop">Преглед</a></div>
+        </div>
+
+        <div class="stats compact-stats">
+            <article class="stat"><strong>@Model.PublishedPages</strong><small>Публикувани страници</small></article>
+            <article class="stat"><strong>@Model.MediaCount</strong><small>Снимки и файлове</small></article>
+            <article class="stat"><strong>@Model.ClientUsers</strong><small>Клиентски входове</small></article>
+            <article class="stat"><strong>@(Model.Website.UptimePercent)%</strong><small>Uptime</small></article>
+        </div>
+
+        <div class="cms-tabs">
+            <button class="tab active" data-tab="overview">Обзор</button>
+            <button class="tab" data-tab="design">Дизайн</button>
+            <button class="tab" data-tab="pages">Меню и страници</button>
+            <button class="tab" data-tab="media">Галерия</button>
+            <button class="tab" data-tab="forms">Запитвания</button>
+            <button class="tab" data-tab="users">Достъпи</button>
+            <button class="tab" data-tab="settings">Настройки</button>
+            <button class="tab" data-tab="backups">Архиви</button>
+            <button class="tab" data-tab="audit">Журнал</button>
+        </div>
+
+        <div class="tab-panel active" id="tab-overview">
+            <div class="website-overview-card cms-overview">
+                <div class="website-overview-preview" style="--client-accent:@(Model.Website.WebsiteTemplate?.Accent ?? "#4f46e5")">
+                    <div class="mini-site-browser"><span></span><span></span><span></span></div>
+                    <div class="mini-site-header"><strong>@Model.SelectedClient.CompanyName</strong><i></i><i></i><i></i></div>
+                    <div class="mini-site-hero"><small>@(Model.Website.WebsiteTemplate?.Industry ?? "Сайт")</small><strong>@Model.SelectedClient.CompanyName</strong><p>Стартова структура, меню, съдържание и изображения могат да се редактират от табовете по-долу.</p></div>
+                </div>
+                <div class="website-overview-info">
+                    <span class="pill success">Работен CMS</span>
+                    <h2>Следващи действия</h2>
+                    <p>Изберете дизайн, добавете страници към менюто, качете снимки чрез URL или файлова връзка и настройте домейн/език/режим на редакция.</p>
+                    <div class="actions"><button class="btn btn-light tab-jump" type="button" data-target-tab="design">Дизайн</button><button class="btn btn-light tab-jump" type="button" data-target-tab="pages">Меню</button><button class="btn btn-light tab-jump" type="button" data-target-tab="media">Снимки</button></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-panel" id="tab-design">
+            <div class="grid two">
+                <form asp-action="UpdateDesign" method="post" class="form-stack">
+                    <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                    <h3>Дизайн и статус</h3>
+                    <label>Шаблон</label><select class="input" name="websiteTemplateId"><option value="">Без шаблон / custom</option>@foreach (var template in Model.Templates) { <option value="@template.Id" selected="@(Model.Website.WebsiteTemplateId == template.Id ? "selected" : null)">@template.Name — @template.Industry</option> }</select>
+                    <label>Статус на сайта</label><select class="input" name="status">@foreach (var status in Enum.GetValues<WebsiteStatus>()) { <option value="@status" selected="@(Model.Website.Status == status ? "selected" : null)">@DisplayLabels.WebsiteStatusLabel(status)</option> }</select>
+                    <button class="btn btn-primary top-gap">Запази дизайн</button>
+                </form>
+                <div class="template-design-panel">
+                    <h3>Текущ шаблон</h3>
+                    @if (Model.Website.WebsiteTemplate is null) {
+                        <p class="muted-text">Още няма избран шаблон.</p>
+                    } else {
+                        <div class="template-preview compact" style="--accent:@Model.Website.WebsiteTemplate.Accent"><div class="browser"><div class="browser-bar">● ● ●</div><div class="browser-hero"></div><div class="browser-grid"><i></i><i></i><i></i></div></div></div>
+                        <p><strong>@Model.Website.WebsiteTemplate.Name</strong><br /><span class="muted-text">@Model.Website.WebsiteTemplate.Description</span></p>
+                        <div class="actions"><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Templates" asp-action="Preview" asp-route-id="@Model.Website.WebsiteTemplateId" target="_blank">Преглед на шаблона</a><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Templates" asp-action="Edit" asp-route-id="@Model.Website.WebsiteTemplateId" target="_blank">Редакция на шаблона</a></div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-panel" id="tab-pages">
+            <div class="grid two">
+                <div>
+                    <h3>Меню и страници</h3>
+                    <p class="muted-text">Хванете реда и го преместете, за да промените подредбата в менюто.</p>
+                    <div class="cms-menu-list" id="cms-menu-sortable">
+                    @foreach (var contentPage in Model.Pages) {
+                        var parent = Model.Pages.FirstOrDefault(x => x.Id == contentPage.ParentPageId);
+                        <article class="cms-menu-row" draggable="true" data-page-id="@contentPage.Id">
+                            <span class="cms-menu-handle" title="Премести">⋮⋮</span>
+                            <div><strong>@contentPage.Title</strong><small>/@contentPage.Slug · @(contentPage.Language == "en" ? "АЕ" : "БГ") · @(parent is null ? "Основно меню" : $"Под {parent.Title}")</small></div>
+                            <span class="pill @(contentPage.ShowInMenu ? "success" : "")">@(contentPage.ShowInMenu ? "В менюто" : "Скрита")</span>
+                            <span class="cms-version-count">@(Model.RevisionCounts.GetValueOrDefault(contentPage.Id)) версии</span>
+                            <div class="actions"><form asp-action="CreateTranslation" method="post"><input type="hidden" name="pageId" value="@contentPage.Id" /><button class="btn btn-light btn-sm" title="Създай езикова версия">@(contentPage.Language == "en" ? "БГ версия" : "АЕ версия")</button></form><a class="btn btn-light btn-sm" asp-action="PageHistory" asp-route-id="@contentPage.Id">История</a><a class="btn btn-primary btn-sm" asp-action="EditPage" asp-route-id="@contentPage.Id">Редакция</a></div>
+                        </article>
+                    }
+                    </div>
+                    <form asp-action="UpdateMenuOrder" method="post" id="cms-menu-order-form"><input type="hidden" name="websiteId" value="@Model.Website.Id" /><input type="hidden" name="orderedIds" id="cms-menu-order-value" /><button class="btn btn-primary top-gap">Запази подредбата</button></form>
+                </div>
+                <div class="user-create-box">
+                    <h3>Добави страница</h3>
+                    <form asp-action="CreatePage" method="post" class="form-stack">
+                        <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                        <label>Име в менюто</label><input class="input" name="title" placeholder="Прием" required />
+                        <label>URL адрес</label><input class="input" name="slug" placeholder="priem" />
+                        <label>Статус</label><select class="input" name="status"><option value="Published">Публикувана</option><option value="Draft">Чернова</option></select>
+                        <label>Език</label><select class="input" name="language"><option value="bg">Български</option><option value="en">Английски</option></select>
+                        <label>Родителска страница</label><select class="input" name="parentPageId"><option value="">Основно меню</option>@foreach (var menuPage in Model.Pages) { <option value="@menuPage.Id">@menuPage.Title</option> }</select>
+                        <label class="checkbox"><input type="checkbox" name="showInMenu" value="true" checked /> Показвай в менюто</label>
+                        <button class="btn btn-primary top-gap">Добави и редактирай</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-panel" id="tab-media">
+            <div class="grid two">
+                <div>
+                    <h3>Галерия</h3>
+                    <div class="media-grid cms-media-grid">
+                    @foreach (var asset in Model.MediaAssets) {
+                        var isImage = asset.ContentType.StartsWith("image") || asset.Url.EndsWith(".jpg") || asset.Url.EndsWith(".jpeg") || asset.Url.EndsWith(".png") || asset.Url.EndsWith(".webp") || asset.Url.EndsWith(".gif") || asset.Url.EndsWith(".svg");
+                        var isVideo = asset.ContentType.StartsWith("video") || asset.Url.EndsWith(".mp4") || asset.Url.EndsWith(".webm") || asset.Url.EndsWith(".mov");
+                        <article class="media-card">
+                            @if (isImage) { <img class="media-thumb" src="@asset.Url" alt="@asset.FileName" /> }
+                            else if (isVideo) { <video class="media-thumb" src="@asset.Url" controls></video> }
+                            else { <div class="media-icon">📄</div> }
+                            <strong>@asset.FileName</strong><small>@asset.ContentType · @asset.UploadedAtUtc.ToLocalTime().ToString("g")</small>
+                            <span class="media-folder-label">@asset.Folder</span>
+                            <form asp-action="UpdateMediaMetadata" method="post" class="media-meta-form"><input type="hidden" name="id" value="@asset.Id" /><input class="input" name="folder" value="@asset.Folder" placeholder="Папка" /><input class="input" name="tags" value="@asset.Tags" placeholder="Тагове" /><input class="input" name="altText" value="@asset.AltText" placeholder="Описание за достъпност" /><button class="btn btn-light btn-sm">Запази данните</button></form>
+                            <div class="actions"><a class="btn btn-light btn-sm" href="@asset.Url" target="_blank">Отвори</a><form asp-action="DeleteMediaAsset" method="post"><input type="hidden" name="id" value="@asset.Id" /><button class="btn btn-light btn-sm">Премахни</button></form></div>
+                        </article>
+                    }
+                    @if (!Model.MediaAssets.Any()) { <div class="empty">Още няма добавени снимки или файлове.</div> }
+                    </div>
+                </div>
+                <div class="user-create-box">
+                    <h3>Качи файл</h3>
+                    <form asp-action="UploadMediaAsset" method="post" enctype="multipart/form-data" class="form-stack">
+                        <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                        <label>Файл от компютъра</label><input class="input" type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.gif,.svg,.mp4,.webm,.mov,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip" required />
+                        <button class="btn btn-primary top-gap">Качи в галерията</button>
+                    </form>
+                    <h3 class="top-gap">Или добави по URL</h3>
+                    <form asp-action="AddMediaAsset" method="post" class="form-stack">
+                        <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                        <label>Име</label><input class="input" name="fileName" placeholder="hero-school.jpg" />
+                        <label>URL към снимка/файл</label><input class="input" name="url" placeholder="/demo-media/hero.jpg или https://..." required />
+                        <label>Тип</label><select class="input" name="contentType"><option value="image/*">Снимка</option><option value="video/*">Видео</option><option value="application/pdf">PDF</option><option value="file">Файл</option></select>
+                        <button class="btn btn-primary top-gap">Добави медия</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-panel" id="tab-forms">
+            <div class="cms-submission-list">
+            @foreach (var submission in Model.RecentSubmissions) {
+                <article class="cms-submission @submission.Status.ToLowerInvariant()"><div><span class="pill">@SubmissionStatusLabel(submission.Status)</span><strong>@submission.SubmitterName</strong><small>@submission.FormName · @submission.Email · @submission.CreatedAtUtc.ToLocalTime().ToString("g")</small></div><form asp-action="UpdateSubmission" method="post"><input type="hidden" name="id" value="@submission.Id" /><select class="input" name="status"><option value="New" selected="@(submission.Status == "New" ? "selected" : null)">Ново</option><option value="InProgress" selected="@(submission.Status == "InProgress" ? "selected" : null)">В обработка</option><option value="Waiting" selected="@(submission.Status == "Waiting" ? "selected" : null)">Чака отговор</option><option value="Done" selected="@(submission.Status == "Done" ? "selected" : null)">Завършено</option></select><input class="input" name="internalNotes" value="@submission.InternalNotes" placeholder="Вътрешна бележка" /><label class="checkbox"><input type="checkbox" name="isSpam" value="true" checked="@(submission.IsSpam ? "checked" : null)" /> Спам</label><button class="btn btn-primary btn-sm">Обнови</button></form></article>
+            }
+            @if (!Model.RecentSubmissions.Any()) { <div class="empty">Няма запитвания.</div> }
+            </div>
+        </div>
+
+        <div class="tab-panel" id="tab-users">
+            <div class="grid two">
+                <div>
+                    <h3>Клиентски входове</h3>
+                    <table><thead><tr><th>Потребител</th><th>Имейл</th><th>Роля</th><th>Активен</th><th></th></tr></thead><tbody>
+                    @foreach (var membership in Model.Memberships) {
+                        <tr><td><strong>@membership.User.DisplayName</strong></td><td>@membership.User.Email</td><td><span class="pill">@ClientRoles.Label(membership.ClientRole)</span></td><td>@(membership.User.IsActive ? "Да" : "Не")</td><td>
+                            @if (membership.ClientRole == ClientRoles.SiteOwner) {
+                                <span class="muted-text">Главен клиентски админ</span>
+                            } else {
+                                <form asp-action="UpdateClientUser" method="post" class="inline-form"><input type="hidden" name="membershipId" value="@membership.Id" /><select class="input" name="clientRole">@foreach (var role in ClientRoles.AssignableRoles) { <option value="@role" selected="@(membership.ClientRole == role ? "selected" : null)">@ClientRoles.Label(role)</option> }</select><label class="checkbox"><input type="checkbox" name="isActive" value="true" checked="@(membership.User.IsActive ? "checked" : null)" /> Активен</label><button class="btn btn-light btn-sm">Запази</button></form>
+                            }
+                        </td></tr>
+                    }
+                    @if (!Model.Memberships.Any()) { <tr><td colspan="5">Още няма клиентски потребители.</td></tr> }
+                    </tbody></table>
+                </div>
+                <div class="user-create-box">
+                    <h3>Създай клиентски вход</h3>
+                    <form asp-action="CreateClientUser" method="post" class="form-stack">
+                        <input type="hidden" name="clientId" value="@Model.SelectedClient.Id" />
+                        <label>Име</label><input class="input" name="displayName" placeholder="Мария Иванова" />
+                        <label>Имейл за вход</label><input class="input" name="email" type="email" required /><label>Потребителско име</label><input class="input" name="username" placeholder="maria.ivanova" />
+                        <label>CMS роля</label><select class="input" name="clientRole">@foreach (var role in ClientRoles.AssignableRoles) { <option value="@role">@ClientRoles.Label(role)</option> }</select>
+                        <label>Временна парола</label><input class="input" name="temporaryPassword" type="text" required placeholder="Поне 8 символа, главна/малка буква, цифра и символ" />
+                        <button class="btn btn-primary top-gap">Създай вход</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-panel" id="tab-settings">
+            <form asp-action="UpdateSettings" method="post" class="form-grid">
+                <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                <div><label>Домейн</label><input class="input" name="domain" value="@Model.Website.Domain" /></div>
+                <div><label>Език по подразбиране</label><input class="input" name="defaultLanguage" value="@Model.Website.DefaultLanguage" /></div>
+                <div><label>Режим за клиентска редакция</label><select class="input" name="clientEditingMode"><option value="Safe" selected="@(Model.Website.ClientEditingMode == "Safe" ? "selected" : null)">Защитен</option><option value="Advanced" selected="@(Model.Website.ClientEditingMode == "Advanced" ? "selected" : null)">Разширен</option></select></div>
+                <div class="checkbox-row"><label><input type="checkbox" name="maintenanceMode" value="true" checked="@(Model.Website.MaintenanceMode ? "checked" : null)" /> Режим поддръжка</label></div>
+                <div class="full"><button class="btn btn-primary">Запази настройките</button></div>
+            </form>
+        </div>
+
+        <div class="tab-panel" id="tab-backups">
+            <form asp-action="CreateBackup" method="post" class="backup-create-form"><input type="hidden" name="websiteId" value="@Model.Website.Id" /><input class="input" name="reason" placeholder="Причина, напр. преди промяна на началната страница" /><button class="btn btn-primary">Създай архив сега</button></form>
+            <table><thead><tr><th>Архив</th><th>Причина</th><th>Страници</th><th>Създаден</th><th></th></tr></thead><tbody>
+            @foreach (var backup in Model.Backups) { <tr><td><strong>@backup.Label</strong></td><td>@backup.Reason</td><td>@backup.PageCount</td><td>@backup.CreatedAtUtc.ToLocalTime().ToString("g")</td><td>@if (!string.IsNullOrWhiteSpace(backup.SnapshotJson)) { <form asp-action="RestoreBackup" method="post" onsubmit="return confirm('Текущото съдържание ще бъде архивирано, след което ще се възстанови тази версия. Продължавате ли?')"><input type="hidden" name="id" value="@backup.Id" /><button class="btn btn-light btn-sm">Възстанови</button></form> } else { <span class="muted-text">Стар запис</span> }</td></tr> }
+            @if (!Model.Backups.Any()) { <tr><td colspan="5">Няма архиви.</td></tr> }
+            </tbody></table>
+        </div>
+
+        <div class="tab-panel" id="tab-audit">
+            <div class="cms-audit-list">@foreach (var entry in Model.AuditEntries) { <article><i></i><div><strong>@entry.Action · @entry.EntityName</strong><span>@entry.Details</span></div><small>@entry.UserDisplayName<br />@entry.CreatedAtUtc.ToLocalTime().ToString("g")</small></article> }@if (!Model.AuditEntries.Any()) { <div class="empty">Журналът ще се попълва при следващите промени.</div> }</div>
+        </div>
+    }
+    </section>
+</div>
+
+@functions {
+    private static string SubmissionStatusLabel(string status) => status switch { "InProgress" => "В обработка", "Waiting" => "Чака отговор", "Done" => "Завършено", _ => "Ново" };
+}
+
+@section Scripts {
+<script>
+(() => {
+    const list = document.getElementById('cms-menu-sortable');
+    const value = document.getElementById('cms-menu-order-value');
+    if (!list || !value) return;
+    let dragged = null;
+    list.addEventListener('dragstart', event => { dragged = event.target.closest('.cms-menu-row'); dragged?.classList.add('dragging'); });
+    list.addEventListener('dragend', () => { dragged?.classList.remove('dragging'); dragged = null; sync(); });
+    list.addEventListener('dragover', event => {
+        event.preventDefault();
+        if (!dragged) return;
+        const target = event.target.closest('.cms-menu-row');
+        if (!target || target === dragged) return;
+        const box = target.getBoundingClientRect();
+        list.insertBefore(dragged, event.clientY < box.top + box.height / 2 ? target : target.nextSibling);
+    });
+    const sync = () => value.value = [...list.querySelectorAll('.cms-menu-row')].map(row => row.dataset.pageId).join(',');
+    sync();
+})();
+</script>
+}

@@ -1,0 +1,16 @@
+@model List<WebsiteRequest>
+@{
+    ViewData["Title"] = "Заявки";
+    var currentUserId = ViewBag.CurrentUserId as string;
+}
+<div class="hero"><div><h1>Клиентски заявки</h1><p>Всички заявки са видими за екипа: кой ги е поел, какъв е статусът и какво следва.</p></div><a class="btn btn-primary" asp-area="" asp-controller="Chatbot" asp-action="Index" target="_blank">Отвори публичния чатбот ↗</a></div>
+<section class="card">
+    <form class="filters" method="get">
+        <input class="input" type="search" name="q" value="@ViewBag.Query" placeholder="Търси по организация, домейн или имейл..." />
+        <select class="input" name="status"><option value="">Всички статуси</option>@foreach (var status in Enum.GetValues<RequestStatus>()) { <option value="@status" selected="@(ViewBag.Status?.ToString() == status.ToString() ? "selected" : null)">@DisplayLabels.RequestStatusLabel(status)</option> }</select>
+        <button class="btn btn-light">Филтър</button>
+    </form>
+    <div data-live-region data-live-url="@Url.Action("LiveList", "Requests", new { area = "Admin", q = ViewBag.Query, status = ViewBag.Status })">
+        <partial name="_RequestsLiveList" model="Model" />
+    </div>
+</section>

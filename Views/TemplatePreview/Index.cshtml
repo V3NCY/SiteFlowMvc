@@ -1,0 +1,154 @@
+@model WebsiteTemplate
+@{
+    Layout = null;
+    var slug = Model.Slug.ToLowerInvariant();
+    var isKindergarten = slug.Contains("gradina") || slug.Contains("montesori");
+    var isUniversity = slug.Contains("akadem") || slug.Contains("universitet") || slug.Contains("fakultet") || slug.Contains("nauchen");
+    var isCulture = slug.Contains("chitalishte") || slug.Contains("kulturen") || slug.Contains("scena");
+    var family = isKindergarten ? "kindergarten" : isUniversity ? "university" : isCulture ? "culture" : "school";
+    var image = family switch
+    {
+        "kindergarten" => "/images/templates/kindergarten-hero.png",
+        "university" => "/images/templates/university-hero.png",
+        "culture" => "/images/templates/culture-hero.png",
+        _ => "/images/templates/school-hero.png"
+    };
+    var variant = slug switch
+    {
+        "stem-gimnazia" or "prikazna-gradina" or "universitet-akademika" or "kulturen-dom" => "immersive",
+        "profesionalno-uchilishte" or "montesori-start" or "fakultet-pro" or "scena-i-biblioteka" => "modular",
+        _ => "editorial"
+    };
+    var institution = family switch
+    {
+        "kindergarten" => "ДГ „Слънчево детство“",
+        "university" => "Университет „Академика“",
+        "culture" => "НЧ „Нова светлина“",
+        _ => "СУ „Нова посока“"
+    };
+    var headline = family switch
+    {
+        "kindergarten" => "Място за любопитство, игра и щастливо детство",
+        "university" => "Знание, което променя света около нас",
+        "culture" => "Културата събира хората и пази живи историите",
+        _ => "Учим, създаваме и растем заедно"
+    };
+    var sectionTitle = family switch
+    {
+        "kindergarten" => "Денят при нас",
+        "university" => "Образование и наука",
+        "culture" => "Програма и общност",
+        _ => "Животът в училище"
+    };
+}
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>@Model.Name - преглед</title>
+    <link rel="stylesheet" href="~/css/template-preview.css" asp-append-version="true" />
+    <style>:root{--tp-accent:@Model.Accent;--tp-image:url('@image');}</style>
+</head>
+<body class="tp-page tp-@family tp-@variant">
+@if (variant == "editorial")
+{
+    <div class="tp-notice"><span>@Model.Industry</span><span>Прием и важни съобщения</span><a href="#contact">Контакти</a></div>
+    <header class="tp-editorial-header">
+        <a class="tp-brand" href="#top"><span>@institution.Substring(0, 1)</span><strong>@institution</strong></a>
+        <nav><a href="#top">Начало</a><a href="#about">За нас</a><a href="#program">@(family == "culture" ? "Школи" : family == "university" ? "Обучение" : "Дейности")</a><a href="#news">Новини</a></nav>
+        <a class="tp-outline-action" href="#contact">Свържете се</a>
+    </header>
+    <main id="top">
+        <section class="tp-editorial-hero">
+            <div class="tp-editorial-copy">
+                <span class="tp-kicker">@Model.Name</span>
+                <h1>@headline</h1>
+                <p>@Model.Description</p>
+                <div class="tp-actions"><a class="tp-primary" href="#program">Разгледайте</a><a class="tp-text-link" href="#news">Последни новини <span>→</span></a></div>
+            </div>
+            <figure><img src="@image" alt="@institution" /><figcaption><strong>Добре дошли</strong><span>Една общност с ясна посока</span></figcaption></figure>
+        </section>
+        <section class="tp-editorial-intro" id="about">
+            <div><span class="tp-number">01</span><small>Нашата мисия</small></div>
+            <h2>@(family == "kindergarten" ? "Всеки ден започва с грижа и завършва с ново откритие." : family == "culture" ? "Място за срещи, творчество и памет." : "Създаваме среда за смели идеи и устойчиви знания.")</h2>
+            <p>Поставяме хората, развитието и доверието в центъра на всичко, което правим.</p>
+        </section>
+        <section class="tp-editorial-content" id="program">
+            <div class="tp-section-heading"><span>@sectionTitle</span><h2>Важното е винаги на видно място</h2></div>
+            <div class="tp-editorial-columns">
+                <article><small>01</small><h3>@(family == "kindergarten" ? "Групи и занимания" : family == "university" ? "Специалности" : family == "culture" ? "Школи и състави" : "Учебни програми")</h3><p>Подробна информация, представена ясно за посетителите.</p></article>
+                <article><small>02</small><h3>@(family == "kindergarten" ? "Хранене и режим" : family == "culture" ? "Събития" : "Прием")</h3><p>Срокове, документи и лесен достъп до актуалните условия.</p></article>
+                <article><small>03</small><h3>@(family == "university" ? "Научни проекти" : "Постижения")</h3><p>Истории, хора и резултати от живота на институцията.</p></article>
+            </div>
+        </section>
+        <section class="tp-editorial-news" id="news">
+            <div class="tp-section-heading"><span>Актуално</span><h2>Последни новини</h2></div>
+            <div class="tp-news-list"><article><time>18.09</time><strong>Откриваме новата учебна и творческа година</strong><a href="#">Прочети</a></article><article><time>12.09</time><strong>График на предстоящите срещи и събития</strong><a href="#">Прочети</a></article><article><time>05.09</time><strong>Обновена информация за прием и записване</strong><a href="#">Прочети</a></article></div>
+        </section>
+    </main>
+}
+else if (variant == "immersive")
+{
+    <header class="tp-immersive-header">
+        <a class="tp-brand tp-brand-light" href="#top"><span>@institution.Substring(0, 1)</span><strong>@institution</strong></a>
+        <nav><a href="#program">Програма</a><a href="#news">Новини</a><a href="#contact">Контакти</a></nav>
+        <a class="tp-glass-action" href="#program">Влез в сайта</a>
+    </header>
+    <main id="top">
+        <section class="tp-immersive-hero">
+            <div class="tp-immersive-copy">
+                <span class="tp-kicker">@Model.Industry · @DateTime.Now.Year</span>
+                <h1>@headline</h1>
+                <p>@Model.Description</p>
+                <a class="tp-primary tp-primary-light" href="#program">Открий повече</a>
+            </div>
+            <div class="tp-scroll-label">Надолу <span>↓</span></div>
+        </section>
+        <section class="tp-stat-band">
+            <div><strong>@(family == "kindergarten" ? "6" : family == "culture" ? "14" : "24")</strong><span>@(family == "kindergarten" ? "тематични ателиета" : family == "culture" ? "школи и клубове" : "програми и направления")</span></div>
+            <div><strong>@(family == "kindergarten" ? "120" : "680+")</strong><span>@(family == "kindergarten" ? "деца в нашата общност" : "активни участници")</span></div>
+            <div><strong>2026</strong><span>нова програма и събития</span></div>
+        </section>
+        <section class="tp-immersive-program" id="program">
+            <div class="tp-section-heading"><span>@sectionTitle</span><h2>Избери своята посока</h2></div>
+            <div class="tp-program-grid">
+                <a href="#"><span>01</span><strong>@(family == "kindergarten" ? "Творчески свят" : family == "culture" ? "Сценични изкуства" : family == "university" ? "Бакалавър" : "STEM лаборатории")</strong><small>Научете повече →</small></a>
+                <a href="#"><span>02</span><strong>@(family == "kindergarten" ? "Движение и музика" : family == "culture" ? "Библиотека" : family == "university" ? "Магистър" : "Чужди езици")</strong><small>Научете повече →</small></a>
+                <a href="#"><span>03</span><strong>@(family == "kindergarten" ? "Учим сред природата" : family == "culture" ? "Галерия" : family == "university" ? "Наука" : "Спорт и изкуства")</strong><small>Научете повече →</small></a>
+            </div>
+        </section>
+        <section class="tp-immersive-news" id="news"><div><span class="tp-kicker">На фокус</span><h2>Нов сезон.<br />Нови възможности.</h2></div><article><small>18 септември</small><h3>Първата среща за годината</h3><p>Вижте програмата, часовете и най-важната информация за участниците.</p><a href="#">Към новината →</a></article></section>
+    </main>
+}
+else
+{
+    <div class="tp-modular-shell">
+        <aside class="tp-side-nav">
+            <a class="tp-side-logo" href="#top"><span>@institution.Substring(0, 1)</span><strong>@institution</strong></a>
+            <nav><a class="active" href="#top">Начало</a><a href="#program">@(family == "kindergarten" ? "Метод" : family == "culture" ? "Календар" : "Програми")</a><a href="#news">Актуално</a><a href="#contact">Контакти</a></nav>
+            <div><small>Приемна</small><strong>02 900 00 00</strong></div>
+        </aside>
+        <main class="tp-modular-main" id="top">
+            <header><span>@Model.Industry</span><a class="tp-primary" href="#contact">@(family == "culture" ? "Стани част" : "Кандидатствай")</a></header>
+            <section class="tp-modular-hero">
+                <div><span class="tp-kicker">@Model.Name</span><h1>@headline</h1><p>@Model.Description</p></div>
+                <img src="@image" alt="@institution" />
+                <div class="tp-hero-tag"><strong>@(family == "kindergarten" ? "Грижовна среда" : family == "culture" ? "Жива общност" : "Практични знания")</strong><span>От идея до уверен резултат</span></div>
+            </section>
+            <section class="tp-modular-program" id="program">
+                <div class="tp-section-heading"><span>@sectionTitle</span><h2>Всичко необходимо на едно място</h2></div>
+                <div class="tp-module-list">
+                    <article><b>A</b><div><h3>@(family == "kindergarten" ? "Самостоятелност" : family == "culture" ? "Творчески школи" : "Направления")</h3><p>Ясно представяне на възможностите и основната информация.</p></div><a href="#">→</a></article>
+                    <article><b>B</b><div><h3>@(family == "kindergarten" ? "Спокойна адаптация" : family == "culture" ? "Културен календар" : "Практика")</h3><p>Актуални дейности, графици и важни срокове.</p></div><a href="#">→</a></article>
+                    <article><b>C</b><div><h3>@(family == "kindergarten" ? "Развитие чрез игра" : family == "culture" ? "Библиотека и архив" : "Реализация")</h3><p>Ресурси, документи и полезни връзки за общността.</p></div><a href="#">→</a></article>
+                </div>
+            </section>
+            <section class="tp-modular-news" id="news"><div><small>Новини / 18.09</small><h2>Започваме годината с нови идеи и обновена програма.</h2></div><a href="#">Виж всички новини <span>→</span></a></section>
+        </main>
+    </div>
+}
+<footer class="tp-preview-footer" id="contact"><span>Интерактивен преглед: @Model.Name</span><button type="button" onclick="window.close()">Затвори прегледа</button></footer>
+</body>
+</html>
