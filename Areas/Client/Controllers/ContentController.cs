@@ -114,7 +114,9 @@ public class ContentController : Controller
         item.FeaturedImageUrl = TrimTo(featuredImageUrl, 500);
         item.EventStartUtc = type == "Event" ? eventStart?.ToUniversalTime() : null;
         item.EventEndUtc = type == "Event" ? eventEnd?.ToUniversalTime() : null;
-        item.Status = status is ContentStatus.Published ? ContentStatus.Published : ContentStatus.Draft;
+        item.Status = status is ContentStatus.Published && await CanPublishAsync(client.Id)
+            ? ContentStatus.Published
+            : ContentStatus.Draft;
         item.IsFeatured = isFeatured;
         item.UpdatedAtUtc = DateTime.UtcNow;
         item.UpdatedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -134,6 +136,7 @@ public class ContentController : Controller
         var website = await _currentClient.GetPrimaryWebsiteAsync();
         if (client is null || website is null) return NotFound();
         if (!await CanEditContentAsync(client.Id)) return Forbid();
+        if (status == ContentStatus.Published && !await CanPublishAsync(client.Id)) return Forbid();
         var item = await _db.PortalContentItems.FirstOrDefaultAsync(x => x.Id == id && x.WebsiteId == website.Id);
         if (item is null) return NotFound();
         item.Status = status == ContentStatus.Published ? ContentStatus.Published : ContentStatus.Draft;
@@ -170,6 +173,15 @@ public class ContentController : Controller
         if (string.IsNullOrWhiteSpace(userId)) return false;
         var role = await _db.ClientMemberships.Where(x => x.ClientAccountId == clientAccountId && x.UserId == userId).Select(x => x.ClientRole).FirstOrDefaultAsync();
         return role is null || ClientRoles.CanEditContent(role);
+    }
+
+    private async Task<bool> CanPublishAsync(int clientAccountId)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return false;
+        var role = await _db.ClientMemberships.Where(x => x.ClientAccountId == clientAccountId && x.UserId == userId)
+            .Select(x => x.ClientRole).FirstOrDefaultAsync();
+        return role is not null && ClientRoles.CanPublish(role);
     }
 
     private static string NormalizeType(string? type) => type?.ToLowerInvariant() switch { "event" => "Event", "document" => "Document", _ => "News" };

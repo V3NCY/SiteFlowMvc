@@ -5,10 +5,11 @@ using Microsoft.EntityFrameworkCore;
 using SiteFlow.Data;
 using SiteFlow.Models;
 using SiteFlow.Services;
+using SiteFlow.ViewModels;
 
 namespace SiteFlow.Areas.Admin.Controllers;
 
-[Area("Admin"), Authorize(Roles = "Admin,Staff")]
+[Area("Admin"), Authorize(Policy = TeamPolicies.ManageDesign)]
 public class TemplatesController : Controller
 {
     private readonly ApplicationDbContext _db;
@@ -53,6 +54,64 @@ public class TemplatesController : Controller
         if (!await CanManageTemplatesAsync()) return Forbid();
         var template = await _db.WebsiteTemplates.FindAsync(id);
         return template is null ? NotFound() : View(template);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Studio(int id)
+    {
+        if (!await CanManageTemplatesAsync()) return Forbid();
+        var template = await _db.WebsiteTemplates.FirstOrDefaultAsync(x => x.Id == id);
+        if (template is null) return NotFound();
+        return View(new TemplateStudioViewModel
+        {
+            Template = template,
+            Revisions = await _db.TemplateDesignRevisions.AsNoTracking()
+                .Where(x => x.WebsiteTemplateId == id)
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .Take(15)
+                .ToListAsync()
+        });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(6_000_000)]
+    public async Task<IActionResult> SaveDesign(int id, string? designHtml, string? designCss, string? designJavaScript)
+    {
+        if (!await CanManageTemplatesAsync()) return Forbid();
+        var template = await _db.WebsiteTemplates.FirstOrDefaultAsync(x => x.Id == id);
+        if (template is null) return NotFound();
+        if ((designHtml?.Length ?? 0) > 2_000_000 || (designCss?.Length ?? 0) > 1_000_000 || (designJavaScript?.Length ?? 0) > 1_000_000)
+        {
+            TempData["Toast"] = "Кодът е твърде голям. Разделете тежките ресурси като отделни файлове.";
+            return RedirectToAction(nameof(Studio), new { id });
+        }
+
+        await CaptureDesignRevisionAsync(template);
+        template.DesignHtml = designHtml?.Trim() ?? string.Empty;
+        template.DesignCss = designCss ?? string.Empty;
+        template.DesignJavaScript = designJavaScript ?? string.Empty;
+        template.DesignUpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        TempData["Toast"] = "Дизайнът на шаблона е записан и preview версията е обновена.";
+        return RedirectToAction(nameof(Studio), new { id });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> RestoreDesign(int id, int revisionId)
+    {
+        if (!await CanManageTemplatesAsync()) return Forbid();
+        var template = await _db.WebsiteTemplates.FirstOrDefaultAsync(x => x.Id == id);
+        var revision = await _db.TemplateDesignRevisions.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == revisionId && x.WebsiteTemplateId == id);
+        if (template is null || revision is null) return NotFound();
+
+        await CaptureDesignRevisionAsync(template);
+        template.DesignHtml = revision.DesignHtml;
+        template.DesignCss = revision.DesignCss;
+        template.DesignJavaScript = revision.DesignJavaScript;
+        template.DesignUpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        TempData["Toast"] = "Версията на шаблона е възстановена.";
+        return RedirectToAction(nameof(Studio), new { id });
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -115,14 +174,21 @@ public class TemplatesController : Controller
 
     private async Task<bool> CanManageTemplatesAsync()
     {
-        if (User.IsInRole("Admin")) return true;
+        await Task.CompletedTask;
+        return User.IsInRole("Admin") || User.IsInRole(TeamRoles.SuperAdmin) || User.IsInRole(TeamRoles.WebDesigner) || User.IsInRole(TeamRoles.SysAdmin);
+    }
+
+    private async Task CaptureDesignRevisionAsync(WebsiteTemplate template)
+    {
         var user = await _userManager.GetUserAsync(User);
-        if (user is null) return false;
-        var accessText = $"{user.Department} {user.JobTitle}".ToLowerInvariant();
-        return accessText.Contains("design") ||
-               accessText.Contains("designer") ||
-               accessText.Contains("infrastructure") ||
-               accessText.Contains("system") ||
-               accessText.Contains("admin");
+        _db.TemplateDesignRevisions.Add(new TemplateDesignRevision
+        {
+            WebsiteTemplateId = template.Id,
+            DesignHtml = template.DesignHtml,
+            DesignCss = template.DesignCss,
+            DesignJavaScript = template.DesignJavaScript,
+            CreatedByUserId = user?.Id,
+            CreatedByName = user?.DisplayName ?? User.Identity?.Name ?? "Администратор"
+        });
     }
 }

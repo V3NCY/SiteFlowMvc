@@ -19,7 +19,11 @@
         {
             var ownerClass = DisplayLabels.OwnerColorClass(item.AssignedToUser);
             var helpClass = item.NeedsDomainHelp && string.IsNullOrWhiteSpace(item.AssignedToUserId) ? "needs-domain-help" : item.NeedsDomainHelp ? "has-domain-help" : "";
-            <tr class="request-owner-row @ownerClass @helpClass">
+            <tr class="request-owner-row @ownerClass @helpClass" tabindex="0"
+                data-request-context
+                data-details-url="@Url.Action("Details", "Requests", new { area = "Admin", id = item.Id })"
+                data-handoff-url="@Url.Action("Index", "Handoffs", new { area = "Admin", requestId = item.Id })"
+                data-edit-url="@Url.Action("Edit", "Requests", new { area = "Admin", id = item.Id })">
                 <td>
                     #REQ-@item.Id.ToString("0000")
                     <small>@item.CreatedAtUtc.ToLocalTime().ToString("g")</small>

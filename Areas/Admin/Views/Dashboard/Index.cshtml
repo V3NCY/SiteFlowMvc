@@ -5,7 +5,33 @@
 }
 <div class="hero">
     <div><h1>Операции за клиентски сайтове</h1><p>Заявки, активни сайтове, задачи на екипа и мониторинг в едно работно място.</p></div>
-    <div class="hero-actions"><a class="btn btn-light" asp-area="" asp-controller="Chatbot" asp-action="Index" target="_blank">✦ Отвори чатбота</a><form asp-action="RunScan" method="post"><button class="btn btn-primary">↻ Пусни мониторинг</button></form></div>
+    <div class="hero-actions">
+        <a class="btn btn-light" asp-area="" asp-controller="Chatbot" asp-action="Index" target="_blank">✦ Отвори чатбота</a>
+        <details class="monitor-picker">
+            <summary class="btn btn-primary">↻ Пусни мониторинг</summary>
+            <form asp-action="RunScan" method="post" class="monitor-picker-panel">
+                <div class="monitor-picker-head">
+                    <div><strong>Изберете сайтове</strong><small>Ще бъдат проверени само маркираните обекти.</small></div>
+                    <button type="button" class="monitor-picker-close" title="Затвори" aria-label="Затвори" onclick="this.closest('details').removeAttribute('open')">×</button>
+                </div>
+                @if (Model.MonitoringSites.Any())
+                {
+                    <label class="monitor-select-all"><input type="checkbox" data-monitor-all /> <span>Избери всички</span><b>@Model.MonitoringSites.Count</b></label>
+                    <div class="monitor-site-list">
+                        @foreach (var site in Model.MonitoringSites)
+                        {
+                            <label><input type="checkbox" name="websiteIds" value="@site.Id" data-monitor-site /> <span><strong>@site.ClientAccount.CompanyName</strong><small>@site.Domain</small></span></label>
+                        }
+                    </div>
+                    <div class="monitor-picker-actions"><span data-monitor-count>0 избрани</span><button class="btn btn-primary" type="submit" disabled data-monitor-submit>Провери избраните</button></div>
+                }
+                else
+                {
+                    <div class="empty">Няма активни сайтове с включен мониторинг.</div>
+                }
+            </form>
+        </details>
+    </div>
 </div>
 <div class="stats" data-live-region data-live-url="@Url.Action("StatsLive", "Dashboard", new { area = "Admin" })">
     <partial name="_DashboardStats" model="Model" />
@@ -38,8 +64,8 @@
     <div class="card-head"><div><h3>Активни сайтове</h3><small>Бърз достъп до клиентската част, CMS детайли и преглед за различни устройства.</small></div><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="ClientCms">Клиентски CMS</a></div>
     <div class="table-wrap"><table><thead><tr><th>Сайт</th><th>Шаблон</th><th>Статус</th><th>Uptime</th><th>Последна проверка</th><th></th></tr></thead><tbody>
     @foreach (var site in Model.Websites) {
-        <tr>
-            <td><strong>@site.ClientAccount.CompanyName</strong><small>@site.Domain</small></td>
+        <tr class="@(site.ManagedProfile is not null ? "real-site-row" : "")">
+            <td><strong>@site.ClientAccount.CompanyName</strong>@if (site.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }<small>@site.Domain</small></td>
             <td>@(site.WebsiteTemplate?.Name ?? "по избор")</td>
             <td><span class="pill">@DisplayLabels.WebsiteStatusLabel(site.Status)</span></td>
             <td>@site.UptimePercent%</td>
@@ -156,4 +182,31 @@
         if (label == "Проблем") return "incident";
         return "internal";
     }
+}
+
+@section Scripts {
+<script>
+document.querySelectorAll('.monitor-picker').forEach(function (picker) {
+    var all = picker.querySelector('[data-monitor-all]');
+    var sites = Array.from(picker.querySelectorAll('[data-monitor-site]'));
+    var count = picker.querySelector('[data-monitor-count]');
+    var submit = picker.querySelector('[data-monitor-submit]');
+    if (!all || !sites.length || !count || !submit) return;
+
+    function update() {
+        var selected = sites.filter(function (site) { return site.checked; }).length;
+        all.checked = selected === sites.length;
+        all.indeterminate = selected > 0 && selected < sites.length;
+        count.textContent = selected + (selected === 1 ? ' избран' : ' избрани');
+        submit.disabled = selected === 0;
+    }
+
+    all.addEventListener('change', function () {
+        sites.forEach(function (site) { site.checked = all.checked; });
+        update();
+    });
+    sites.forEach(function (site) { site.addEventListener('change', update); });
+    update();
+});
+</script>
 }

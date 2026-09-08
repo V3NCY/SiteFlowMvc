@@ -32,7 +32,8 @@ public class WebsitesController : Controller
         var query = _db.Websites
             .Include(x => x.ClientAccount)
             .Include(x => x.WebsiteTemplate)
-            .Where(x => !x.IsArchived)
+            .Include(x => x.ManagedProfile)
+            .Where(x => !x.IsArchived && !x.IsDeleted)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(q))
@@ -48,6 +49,25 @@ public class WebsitesController : Controller
         return View(await query.OrderBy(x => x.ClientAccount.CompanyName).ToListAsync());
     }
 
+    public async Task<IActionResult> Dossiers(string? q)
+    {
+        var query = _db.Websites
+            .Include(x => x.ClientAccount)
+            .Include(x => x.WebsiteTemplate)
+            .Include(x => x.ManagedProfile)
+            .Where(x => !x.IsArchived && !x.IsDeleted)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            q = q.Trim();
+            query = query.Where(x => x.Name.Contains(q) || x.Domain.Contains(q) || x.ClientAccount.CompanyName.Contains(q));
+        }
+
+        ViewBag.Query = q;
+        return View(await query.OrderBy(x => x.ClientAccount.CompanyName).ToListAsync());
+    }
+
     [HttpGet]
     public async Task<IActionResult> Dossier(int id)
     {
@@ -58,12 +78,12 @@ public class WebsitesController : Controller
             .Include(x => x.Pages)
             .Include(x => x.MediaAssets)
             .Include(x => x.Incidents)
-            .FirstOrDefaultAsync(x => x.Id == id && !x.IsArchived);
+            .FirstOrDefaultAsync(x => x.Id == id && !x.IsArchived && !x.IsDeleted);
         if (website is null) return NotFound();
 
         var request = await _db.WebsiteRequests
             .Include(x => x.AssignedToUser)
-            .Where(x => !x.IsArchived &&
+            .Where(x => !x.IsArchived && !x.IsDeleted &&
                 (x.CompanyName == website.ClientAccount.CompanyName ||
                  (!string.IsNullOrWhiteSpace(website.Domain) && x.DomainName == website.Domain)))
             .OrderByDescending(x => x.CreatedAtUtc)
@@ -72,11 +92,11 @@ public class WebsitesController : Controller
         var requestMarker = request is null ? string.Empty : $"REQ-{request.Id:0000}";
         var tasksQuery = _db.TeamOrders
             .Include(x => x.AssignedToUser)
-            .Where(x => x.ClientAccountId == website.ClientAccountId);
+            .Where(x => x.ClientAccountId == website.ClientAccountId && !x.IsArchived && !x.IsDeleted);
         if (!string.IsNullOrWhiteSpace(requestMarker))
             tasksQuery = _db.TeamOrders
                 .Include(x => x.AssignedToUser)
-                .Where(x => x.ClientAccountId == website.ClientAccountId || x.Notes.Contains(requestMarker));
+                .Where(x => !x.IsArchived && !x.IsDeleted && (x.ClientAccountId == website.ClientAccountId || x.Notes.Contains(requestMarker)));
         var tasks = await tasksQuery.OrderBy(x => x.Status).ThenBy(x => x.DueAtUtc).ToListAsync();
 
         var staffInRole = await _userManager.GetUsersInRoleAsync("Staff");
@@ -100,12 +120,18 @@ public class WebsitesController : Controller
         var activities = BuildActivities(website, request, tasks, updaters);
         var deadlines = tasks.Where(x => x.Status != WorkStatus.Done && x.DueAtUtc.HasValue).Select(x => x.DueAtUtc!.Value).ToList();
         var (currentStage, isCompleted) = ResolveStage(website, request);
+        var managedProfile = await _db.ManagedSiteProfiles.FirstOrDefaultAsync(x => x.WebsiteId == website.Id);
+        var paymentHistory = managedProfile is null
+            ? new List<PaymentRecord>()
+            : await _db.PaymentRecords.Where(x => x.ManagedSiteProfileId == managedProfile.Id).OrderByDescending(x => x.PaidOn).ThenByDescending(x => x.CreatedAtUtc).Take(20).ToListAsync();
 
         return View(new ClientDossierViewModel
         {
             Client = website.ClientAccount,
             Website = website,
             Request = request,
+            ManagedProfile = managedProfile,
+            PaymentHistory = paymentHistory,
             Tasks = tasks,
             Staff = staff,
             ClientUsers = clientUsers,
@@ -203,7 +229,7 @@ public class WebsitesController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Archive(int id, string? reason)
     {
-        var website = await _db.Websites.FindAsync(id);
+        var website = await _db.Websites.Include(x => x.ClientAccount).FirstOrDefaultAsync(x => x.Id == id);
         if (website is null) return NotFound();
         if (!string.IsNullOrWhiteSpace(website.PendingArchiveAction))
         {
@@ -246,8 +272,24 @@ public class WebsitesController : Controller
         website.PendingArchiveAction = "";
         website.ArchiveRequestedAtUtc = null;
         website.ArchiveRequestedByUserId = null;
+        var linkedRequests = await _db.WebsiteRequests
+            .Where(x => x.WebsiteId == website.Id ||
+                (!x.WebsiteId.HasValue && x.CompanyName == website.ClientAccount.CompanyName) ||
+                (!x.WebsiteId.HasValue && x.DomainName != "" && x.DomainName == website.Domain))
+            .ToListAsync();
+        foreach (var request in linkedRequests)
+        {
+            request.IsArchived = false;
+            request.IsDeleted = false;
+            request.ArchivedAtUtc = null;
+            request.ArchivedByUserId = null;
+            request.ArchiveReason = "";
+            request.PendingArchiveAction = "";
+            request.ArchiveRequestedAtUtc = null;
+            request.ArchiveRequestedByUserId = null;
+        }
         await _db.SaveChangesAsync();
-        TempData["Toast"] = "Сайтът е върнат в активните списъци.";
+        TempData["Toast"] = "Сайтът и свързаната заявка са върнати в активните списъци.";
         return RedirectToAction("Index", "Archive", new { area = "Admin" });
     }
 
@@ -263,11 +305,8 @@ public class WebsitesController : Controller
 
     private async Task<bool> CanSeeArchiveAsync()
     {
-        var user = await _userManager.GetUserAsync(User);
-        if (user is null) return false;
-        if (User.IsInRole("Admin")) return true;
-        var access = $"{user.UserName} {user.Email} {user.Department} {user.JobTitle}".ToLowerInvariant();
-        return access.Contains("super administrator") || access.Contains("sysadmin") || access.Contains("infrastructure") || access.Contains("system administrator");
+        await Task.CompletedTask;
+        return User.IsInRole("Admin") || User.IsInRole(TeamRoles.SuperAdmin) || User.IsInRole(TeamRoles.SysAdmin);
     }
 
     private static int StaffOrder(ApplicationUser user)

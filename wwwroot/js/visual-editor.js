@@ -4,6 +4,7 @@
   const htmlField = document.getElementById("builderHtml");
   const empty = document.getElementById("builderEmpty");
   const inspector = document.getElementById("builderInspector");
+  const pageHtmlCode = document.querySelector("[data-page-html-code]");
   const media = window.siteflowBuilderMedia || { images: [], videos: [], files: [] };
   if (!canvas || !form || !htmlField) return;
 
@@ -293,8 +294,28 @@
     });
   });
 
+  document.querySelectorAll("[data-site-editor-mode]").forEach(button => {
+    button.addEventListener("click", () => {
+      const mode = button.dataset.siteEditorMode;
+      if (mode !== "visual" && pageHtmlCode) pageHtmlCode.value = cleanHtml();
+      if (mode === "visual" && pageHtmlCode) {
+        canvas.innerHTML = pageHtmlCode.value;
+        normalizeBlocks();
+        selectBlock(canvas.querySelector(".sf-block"));
+      }
+      document.querySelectorAll("[data-site-editor-mode]").forEach(item => item.classList.toggle("active", item === button));
+      document.querySelectorAll("[data-site-editor-panel]").forEach(panel => panel.classList.toggle("active", panel.dataset.siteEditorPanel === mode));
+    });
+  });
+
+  document.querySelector("[data-apply-page-html]")?.addEventListener("click", () => {
+    document.querySelector('[data-site-editor-mode="visual"]')?.click();
+  });
+
   form.addEventListener("submit", () => {
-    htmlField.value = cleanHtml();
+    const htmlModeActive = document.querySelector('[data-site-editor-mode="html"].active');
+    htmlField.value = htmlModeActive && pageHtmlCode ? pageHtmlCode.value.trim() : cleanHtml();
+    if (pageHtmlCode) pageHtmlCode.value = htmlField.value;
   });
 
   if (!canvas.querySelector(".sf-block") && canvas.textContent.trim()) {

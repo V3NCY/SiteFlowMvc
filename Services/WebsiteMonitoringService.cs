@@ -19,6 +19,20 @@ public class WebsiteMonitoringService : IWebsiteMonitoringService
     public async Task<int> RunAllAsync(CancellationToken cancellationToken = default)
     {
         var websites = await _db.Websites.Where(x => !x.IsArchived && !x.IsDeleted && !x.MaintenanceMode && x.IsMonitoringEnabled && x.CheckUrl != "").ToListAsync(cancellationToken);
+        return await RunAsync(websites, cancellationToken);
+    }
+
+    public async Task<int> RunSelectedAsync(IReadOnlyCollection<int> websiteIds, CancellationToken cancellationToken = default)
+    {
+        if (websiteIds.Count == 0) return 0;
+        var websites = await _db.Websites
+            .Where(x => websiteIds.Contains(x.Id) && !x.IsArchived && !x.IsDeleted && !x.MaintenanceMode && x.IsMonitoringEnabled && x.CheckUrl != "")
+            .ToListAsync(cancellationToken);
+        return await RunAsync(websites, cancellationToken);
+    }
+
+    private async Task<int> RunAsync(IReadOnlyCollection<Website> websites, CancellationToken cancellationToken)
+    {
         var checkedCount = 0;
 
         foreach (var website in websites)
@@ -69,9 +83,9 @@ public class WebsiteMonitoringService : IWebsiteMonitoringService
         _db.MonitoringIncidents.Add(new MonitoringIncident
         {
             WebsiteId = website.Id,
-            Title = $"{website.Domain} health check failed",
-            Description = $"Automated HTTP monitoring failed: {reason}.",
-            AiDiagnosis = "Start with availability, DNS, recent deployments and server logs. This is a rule-based diagnostic placeholder ready to be replaced with your preferred AI provider.",
+            Title = $"Сайтът {website.Domain} не отговаря",
+            Description = $"Автоматичната HTTP проверка е неуспешна: {reason}.",
+            AiDiagnosis = "Проверете достъпността на сървъра, DNS и SSL настройките, последните промени и системните логове. След отстраняване стартирайте нова проверка.",
             Category = "HTTP health",
             Severity = severity,
             Status = IncidentStatus.Open,

@@ -20,4 +20,5 @@ public static class ClientRoles
 
     public static bool CanManageUsers(string role) => role is SiteOwner or ClientAdmin;
     public static bool CanEditContent(string role) => role is SiteOwner or ClientAdmin or Editor;
+    public static bool CanPublish(string role) => role is SiteOwner or ClientAdmin;
 }

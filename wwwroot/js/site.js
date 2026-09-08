@@ -1,4 +1,11 @@
 function toggleSidebar(){ document.getElementById("sidebar")?.classList.toggle("open"); }
+document.addEventListener("keydown", event => {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+  const active = document.activeElement;
+  if (active && ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName)) return;
+  const search = document.querySelector(".top-search input");
+  if (search) { event.preventDefault(); search.focus(); search.select(); }
+});
 document.querySelectorAll(".cms-tabs").forEach(tabset => {
   tabset.addEventListener("click", e => {
     const button = e.target.closest("[data-tab]"); if(!button) return;
@@ -46,3 +53,46 @@ document.querySelectorAll("[data-live-region][data-live-url]").forEach(region =>
   window.setInterval(refresh, interval);
   window.setTimeout(refresh, 900);
 });
+
+const requestContextMenu = document.querySelector("[data-request-context-menu]");
+if (requestContextMenu) {
+  const hideRequestContextMenu = () => {
+    requestContextMenu.hidden = true;
+    requestContextMenu.removeAttribute("data-open");
+  };
+  const showRequestContextMenu = (row, clientX, clientY) => {
+    requestContextMenu.querySelector("[data-context-details]").href = row.dataset.detailsUrl;
+    requestContextMenu.querySelector("[data-context-handoff]").href = row.dataset.handoffUrl;
+    requestContextMenu.querySelector("[data-context-edit]").href = row.dataset.editUrl;
+    requestContextMenu.hidden = false;
+    requestContextMenu.setAttribute("data-open", "true");
+
+    const margin = 10;
+    const width = requestContextMenu.offsetWidth;
+    const height = requestContextMenu.offsetHeight;
+    requestContextMenu.style.left = `${Math.max(margin, Math.min(clientX, window.innerWidth - width - margin))}px`;
+    requestContextMenu.style.top = `${Math.max(margin, Math.min(clientY, window.innerHeight - height - margin))}px`;
+    requestContextMenu.querySelector("a")?.focus();
+  };
+
+  document.addEventListener("contextmenu", event => {
+    const row = event.target.closest("[data-request-context]");
+    if (!row) { hideRequestContextMenu(); return; }
+    event.preventDefault();
+    showRequestContextMenu(row, event.clientX, event.clientY);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") hideRequestContextMenu();
+    if (event.key !== "F10" || !event.shiftKey) return;
+    const row = document.activeElement?.closest?.("[data-request-context]");
+    if (!row) return;
+    event.preventDefault();
+    const bounds = row.getBoundingClientRect();
+    showRequestContextMenu(row, bounds.left + Math.min(bounds.width - 20, 220), bounds.top + 38);
+  });
+  document.addEventListener("click", event => {
+    if (!requestContextMenu.contains(event.target)) hideRequestContextMenu();
+  });
+  window.addEventListener("resize", hideRequestContextMenu);
+  window.addEventListener("scroll", hideRequestContextMenu, true);
+}

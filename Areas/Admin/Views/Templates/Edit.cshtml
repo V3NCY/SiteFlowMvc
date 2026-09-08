@@ -1,4 +1,4 @@
 @model WebsiteTemplate
 @{ ViewData["Title"] = "Редакция на шаблон"; }
-<div class="hero"><div><h1>Редакция: @Model.Name</h1><p>Управлявайте preview, ключови думи, статус и акцентен цвят.</p></div><div class="hero-actions"><a class="btn btn-light" asp-action="Preview" asp-route-id="@Model.Id" target="_blank">Преглед ↗</a><a class="btn btn-light" asp-action="Index">← Назад</a></div></div>
+<div class="hero"><div><h1>Настройки: @Model.Name</h1><p>Каталожни данни, насочване от чатбота и публикуване.</p></div><div class="hero-actions"><a class="btn btn-primary" asp-action="Studio" asp-route-id="@Model.Id">Отвори дизайн студиото</a><a class="btn btn-light" asp-action="Preview" asp-route-id="@Model.Id" target="_blank">Преглед ↗</a><a class="btn btn-light" asp-action="Index">← Назад</a></div></div>
 <section class="card narrow"><form asp-action="Edit" method="post"><input asp-for="Id" type="hidden" /><partial name="_Form" model="Model" /><div class="actions top-gap"><button class="btn btn-primary">Запази шаблона</button><a class="btn btn-light" asp-action="Index">Отказ</a></div></form></section>

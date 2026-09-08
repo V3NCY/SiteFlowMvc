@@ -1,0 +1,66 @@
+@model PaymentsViewModel
+@{
+    ViewData["Title"] = "Плащания";
+}
+
+<div class="hero payments-hero">
+    <div><h1>Плащания и договори</h1><p>Компактен преглед на платените периоди за реалните клиентски сайтове.</p></div>
+</div>
+
+<div class="payment-summary">
+    <a asp-action="Index" asp-route-status="overdue" class="payment-summary-item overdue @(Model.Status == "overdue" ? "active" : "")"><span>Просрочени</span><strong>@Model.OverdueCount</strong><small>след изтекъл платен период</small></a>
+    <a asp-action="Index" asp-route-status="due-soon" class="payment-summary-item due-soon @(Model.Status == "due-soon" ? "active" : "")"><span>До 30 дни</span><strong>@Model.DueSoonCount</strong><small>наближаващ падеж</small></a>
+    <a asp-action="Index" asp-route-status="paid" class="payment-summary-item paid @(Model.Status == "paid" ? "active" : "")"><span>Платени</span><strong>@Model.PaidCount</strong><small>валиден платен период</small></a>
+    <a asp-action="Index" asp-route-status="unknown" class="payment-summary-item unknown @(Model.Status == "unknown" ? "active" : "")"><span>За проверка</span><strong>@Model.UnknownCount</strong><small>липсва сигурна дата</small></a>
+</div>
+
+<section class="card payment-center">
+    <div class="payment-toolbar">
+        <div class="payment-tabs">
+            <a asp-action="Index" class="@(Model.Status == "all" ? "active" : "")">Всички (@(Model.PaidCount + Model.DueSoonCount + Model.OverdueCount + Model.UnknownCount))</a>
+            <a asp-action="Index" asp-route-status="overdue" class="@(Model.Status == "overdue" ? "active" : "")">Просрочени</a>
+            <a asp-action="Index" asp-route-status="due-soon" class="@(Model.Status == "due-soon" ? "active" : "")">Предстоящи</a>
+            <a asp-action="Index" asp-route-status="paid" class="@(Model.Status == "paid" ? "active" : "")">Платени</a>
+        </div>
+        <form method="get" class="payment-search">
+            <input type="hidden" name="status" value="@Model.Status" />
+            <input class="input" type="search" name="q" value="@Model.Query" placeholder="Търси по обект или домейн..." />
+            <button class="btn btn-light btn-sm">Търси</button>
+        </form>
+    </div>
+
+    <div class="table-wrap">
+        <table class="payment-table">
+            <thead><tr><th>Обект</th><th>Месечна такса</th><th>Платено до</th><th>Следващ падеж</th><th>Статус</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Sites)
+            {
+                var profile = row.Profile;
+                var nextDue = profile.PaidThroughDate?.Date.AddDays(1);
+                var initialDate = profile.PaidThroughDate?.ToString("yyyy-MM-dd") ?? DateTime.Today.ToString("yyyy-MM-dd");
+                <tr class="payment-row @row.Status">
+                    <td><strong>@profile.Website.ClientAccount.CompanyName</strong><span class="real-site-badge">Реален сайт</span><small>@profile.Website.Domain · @profile.Location</small></td>
+                    <td><strong>@(string.IsNullOrWhiteSpace(profile.MonthlyFeeText) ? "За проверка" : profile.MonthlyFeeText)</strong></td>
+                    <td><strong>@(profile.PaidThroughDate?.ToString("dd.MM.yyyy") ?? "Няма точна дата")</strong>@if (!string.IsNullOrWhiteSpace(profile.PaidUntil)) { <small>Импорт: @profile.PaidUntil</small> }</td>
+                    <td>@(nextDue?.ToString("dd.MM.yyyy") ?? "—")</td>
+                    <td><span class="payment-status @row.Status">@row.StatusLabel</span></td>
+                    <td>
+                        <details class="payment-entry">
+                            <summary class="btn btn-light btn-sm">Отбележи плащане</summary>
+                            <form asp-action="Record" method="post">
+                                <input type="hidden" name="profileId" value="@profile.Id" />
+                                <label>Платено на<input class="input" type="date" name="paidOn" value="@DateTime.Today.ToString("yyyy-MM-dd")" /></label>
+                                <label>Платено до<input class="input" type="date" name="paidThroughDate" value="@initialDate" required /></label>
+                                <div class="payment-amount"><label>Сума<input class="input" type="number" name="amount" step="0.01" min="0" /></label><label>Валута<select class="input" name="currency"><option value="EUR" selected>EUR (€)</option><option value="BGN">BGN (исторически)</option></select></label></div>
+                                <label>Бележка<textarea class="input" name="note" rows="2" placeholder="Период, фактура или уточнение"></textarea></label>
+                                <button class="btn btn-primary btn-sm">Запази плащането</button>
+                            </form>
+                        </details>
+                    </td>
+                </tr>
+            }
+            @if (!Model.Sites.Any()) { <tr><td colspan="6"><div class="empty">Няма обекти по избрания филтър.</div></td></tr> }
+            </tbody>
+        </table>
+    </div>
+</section>

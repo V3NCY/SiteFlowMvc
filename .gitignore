@@ -6,3 +6,5 @@ obj/
 siteflow.db
 siteflow.db-shm
 siteflow.db-wal
+siteflow-run*.log
+siteflow-backups/

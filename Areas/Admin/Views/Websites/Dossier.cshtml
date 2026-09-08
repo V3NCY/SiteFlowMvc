@@ -6,21 +6,26 @@
     var previewFamily = templateSlug.Contains("gradina") || templateSlug.Contains("montesori") ? "kindergarten" : templateSlug.Contains("akadem") || templateSlug.Contains("universitet") || templateSlug.Contains("fakultet") ? "university" : templateSlug.Contains("chitalishte") || templateSlug.Contains("kulturen") || templateSlug.Contains("scena") ? "culture" : "school";
     var previewImage = $"/images/templates/{previewFamily}-hero.png";
     var accent = Model.Website.WebsiteTemplate?.Accent ?? "#4f46e5";
+    var publicUrl = Model.ManagedProfile is not null && !string.IsNullOrWhiteSpace(Model.Website.Domain)
+        ? $"https://{Model.Website.Domain}"
+        : $"/site/{Model.Client.Slug}";
 }
 
-<div class="dossier-breadcrumb"><a asp-action="Index">Сайтове</a><span>/</span><strong>Клиентско досие</strong></div>
+<div class="dossier-breadcrumb"><a asp-action="Dossiers">Досиета</a><span>/</span><strong>Клиентско досие</strong></div>
 <div class="dossier-hero">
     <div>
-        <div class="dossier-title-line"><h1>@Model.Client.CompanyName</h1><span class="pill @DossierStatusClass(Model)">@DossierStatusLabel(Model)</span></div>
+        <div class="dossier-title-line"><h1>@Model.Client.CompanyName</h1><span class="pill @DossierStatusClass(Model)">@DossierStatusLabel(Model)</span>@if (Model.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }</div>
         <p>
             @if (!string.IsNullOrWhiteSpace(Model.Request?.NeispuoCode)) { <span>НЕИСПУО: @Model.Request.NeispuoCode</span> }
             <span>Контакт: @(string.IsNullOrWhiteSpace(Model.Client.ContactName) ? Model.Request?.ContactName ?? "не е посочен" : Model.Client.ContactName)</span>
             @if (!string.IsNullOrWhiteSpace(Model.Client.ContactPhone)) { <span>Тел: @Model.Client.ContactPhone</span> }
-            <span>Имейл: @(string.IsNullOrWhiteSpace(Model.Client.ContactEmail) ? Model.Request?.Email : Model.Client.ContactEmail)</span>
+            @{ var contactEmail = string.IsNullOrWhiteSpace(Model.Client.ContactEmail) ? Model.Request?.Email : Model.Client.ContactEmail; }
+            @if (!string.IsNullOrWhiteSpace(contactEmail)) { <span>Имейл: @contactEmail</span> }
+            @if (!string.IsNullOrWhiteSpace(Model.ManagedProfile?.Location)) { <span>@Model.ManagedProfile.Location@(!string.IsNullOrWhiteSpace(Model.ManagedProfile.Region) ? $", {Model.ManagedProfile.Region}" : "")</span> }
         </p>
     </div>
     <div class="hero-actions">
-        <a class="btn btn-light" href="/site/@Model.Client.Slug" target="_blank">Отвори сайта</a>
+        <a class="btn btn-light" href="@publicUrl" target="_blank" rel="noopener">Отвори сайта</a>
         <a class="btn btn-primary" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id">Визуален редактор</a>
     </div>
 </div>
@@ -50,12 +55,50 @@
                     <div><dt>Клиентски потребители</dt><dd>@Model.ClientUsers.Count</dd></div>
                 </dl>
             </div>
-            <a class="dossier-site-preview" href="/site/@Model.Client.Slug" target="_blank" style="--dossier-accent:@accent;--dossier-image:url('@previewImage')">
+            <a class="dossier-site-preview" href="@publicUrl" target="_blank" rel="noopener" style="--dossier-accent:@accent;--dossier-image:url('@previewImage')">
                 <div class="dossier-site-browser"><i></i><i></i><i></i><small>@(string.IsNullOrWhiteSpace(Model.Website.Domain) ? "тестов сайт" : Model.Website.Domain)</small></div>
                 <div class="dossier-site-image"><span>@(Model.Website.WebsiteTemplate?.Industry ?? "Институционален сайт")</span><strong>@Model.Client.CompanyName</strong></div>
                 <div class="dossier-site-menu"><i></i><i></i><i></i><i></i></div>
             </a>
         </section>
+
+        @if (Model.ManagedProfile is not null)
+        {
+            <section class="card dossier-managed-data">
+                <div class="card-head"><div><h3>Оперативни данни</h3><small>Импортирана информация за обслужване, договор и инфраструктура.</small></div><div class="actions"><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Payments" asp-action="Index" asp-route-q="@Model.Client.CompanyName">Плащания</a><span class="pill">№ @Model.ManagedProfile.SourceNumber</span></div></div>
+                <dl class="managed-profile-grid">
+                    <div><dt>Булстат</dt><dd>@ValueOrDash(Model.ManagedProfile.Bulstat)</dd></div>
+                    <div><dt>Код по НЕИСПУО</dt><dd>@ValueOrDash(Model.ManagedProfile.NeispuoCode)</dd></div>
+                    <div><dt>Пакет</dt><dd>@ValueOrDash(Model.ManagedProfile.PackageName)</dd></div>
+                    <div><dt>Хостинг</dt><dd>@ValueOrDash(Model.ManagedProfile.HostingSpace)</dd></div>
+                    <div><dt>Търговец</dt><dd>@ValueOrDash(Model.ManagedProfile.Salesperson)</dd></div>
+                    <div><dt>Договор</dt><dd>@ValueOrDash(Model.ManagedProfile.ContractReference)</dd></div>
+                    <div><dt>Тестов домейн</dt><dd>@ValueOrDash(Model.ManagedProfile.TestDomain)</dd></div>
+                    <div><dt>Предишен сайт</dt><dd>@ValueOrDash(Model.ManagedProfile.PreviousSite)</dd></div>
+                    <div><dt>Подновяване на домейн</dt><dd>@ValueOrDash(Model.ManagedProfile.RenewalDate)</dd></div>
+                    <div><dt>Платено до</dt><dd>@ValueOrDash(Model.ManagedProfile.PaidUntil)</dd></div>
+                    <div><dt>Управление</dt><dd>@ValueOrDash(Model.ManagedProfile.ManagementMode)</dd></div>
+                    <div><dt>Последно обновяване</dt><dd>@ValueOrDash(Model.ManagedProfile.LastUpdatedText)</dd></div>
+                </dl>
+                @if (!string.IsNullOrWhiteSpace(Model.ManagedProfile.ProtectedCredentials))
+                {
+                    <div class="managed-credentials-note"><strong>Защитени достъпи</strong><span>Данните са импортирани криптирано и не се показват в общите екрани.</span></div>
+                }
+                <details class="dossier-payment-history">
+                    <summary>История на плащанията <span>@Model.PaymentHistory.Count</span></summary>
+                    @if (Model.PaymentHistory.Any())
+                    {
+                        <div>
+                        @foreach (var payment in Model.PaymentHistory)
+                        {
+                            <article><strong>До @payment.PaidThroughDate.ToString("dd.MM.yyyy")</strong><span>@(payment.Amount.HasValue ? $"{payment.Amount:0.00} {payment.Currency}" : "без въведена сума")</span><small>Платено на @payment.PaidOn.ToString("dd.MM.yyyy") · @payment.RecordedByName @if (!string.IsNullOrWhiteSpace(payment.Note)) { <text>· @payment.Note</text> }</small></article>
+                        }
+                        </div>
+                    }
+                    else { <p>Още няма ръчно отбелязани плащания. Показва се първоначално импортираният период.</p> }
+                </details>
+            </section>
+        }
 
         <section class="card" id="history">
             <div class="card-head"><div><h3>Последни действия</h3><small>Обща история от заявката, екипа, CMS и AI мониторинга.</small></div></div>
@@ -117,6 +160,7 @@
         <section class="card">
             <h3>Бързи действия</h3>
             <div class="dossier-quick-actions">
+                <a asp-area="Admin" asp-controller="ProjectControl" asp-action="Index" asp-route-websiteId="@Model.Website.Id"><span>◎</span>Контролна стая</a>
                 <a asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id"><span>✦</span>Визуален редактор</a>
                 <a asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@Model.Website.Id" asp-route-device="desktop"><span>↗</span>Преглед на сайта</a>
                 <a asp-area="Admin" asp-controller="ClientCms" asp-action="Index" asp-route-clientId="@Model.Client.Id"><span>▦</span>Редактирай CMS</a>
@@ -152,6 +196,7 @@
 
 @functions {
     private static string DossierStatusLabel(ClientDossierViewModel model) => model.IsCompleted ? "Онлайн" : model.Website.Status == WebsiteStatus.Critical ? "Нужда от внимание" : "В процес";
+    private static string ValueOrDash(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
     private static string DossierStatusClass(ClientDossierViewModel model) => model.IsCompleted ? "success" : model.Website.Status == WebsiteStatus.Critical ? "critical" : "normal";
 
     private static string RoleLabel(ApplicationUser? user)

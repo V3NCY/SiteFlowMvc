@@ -1,0 +1,133 @@
+@model ClientPublishingViewModel
+@{
+    ViewData["Title"] = "Център за публикуване";
+    string TypeLabel(string type) => type switch { "Event" => "Събитие", "Document" => "Документ", _ => "Новина" };
+}
+
+<section class="client-page-intro publishing-intro">
+    <div>
+        <span class="section-eyebrow">Контрол преди публикуване</span>
+        <h1>Всичко, което чака вашето решение</h1>
+        <p>Прегледайте черновите, отворете ги за корекция и публикувайте само готовото съдържание.</p>
+    </div>
+    <div class="publishing-role">
+        <span>Вашата роля</span>
+        <strong>@Model.RoleLabel</strong>
+        <small>@(Model.CanPublish ? "Можете да публикувате" : "Можете да подготвяте чернови")</small>
+    </div>
+</section>
+
+<div class="publishing-metrics">
+    <article><span>Чакат преглед</span><strong>@Model.DraftCount</strong><small>страници и съдържание</small></article>
+    <article><span>Публикувани</span><strong>@Model.PublishedCount</strong><small>последни активни записи</small></article>
+    <article><span>Публичен сайт</span><strong>@(Model.Website.MaintenanceMode ? "Пауза" : "Онлайн")</strong><small>@Model.Website.Domain</small></article>
+</div>
+
+<section class="panel publishing-workspace">
+    <div class="panel-heading">
+        <div>
+            <span class="section-eyebrow">Чернови</span>
+            <h2>Преглед и публикуване</h2>
+        </div>
+        <a class="btn btn-light" asp-area="Client" asp-controller="Assistant" asp-action="Index">Нова чернова с Боби</a>
+    </div>
+
+    @if (Model.DraftCount == 0)
+    {
+        <div class="publishing-empty">
+            <strong>Няма чакащи чернови</strong>
+            <p>Всичко подготвено е обработено. Можете да създадете ново съдържание с Боби.</p>
+        </div>
+    }
+    else
+    {
+        <form asp-action="PublishSelected" method="post" class="publishing-form" onsubmit="return confirm('Да публикуваме ли избраните елементи?')">
+            <div class="publishing-list">
+                @foreach (var draftPage in Model.DraftPages)
+                {
+                    <article class="publishing-row">
+                        <label class="publishing-check">
+                            <input type="checkbox" name="pageIds" value="@draftPage.Id" @(Model.CanPublish ? null : "disabled") />
+                            <span></span>
+                        </label>
+                        <div class="publishing-kind page">Страница</div>
+                        <div class="publishing-copy">
+                            <strong>@draftPage.Title</strong>
+                            <span>Обновена @draftPage.UpdatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy, HH:mm") · @draftPage.Language.ToUpperInvariant()</span>
+                        </div>
+                        <div class="publishing-row-actions">
+                            <a class="btn btn-light btn-sm" href="/site/@Model.Client.Slug/@draftPage.Slug?edit=true" target="_blank" rel="noopener">Преглед</a>
+                            <a class="btn btn-light btn-sm" asp-area="Client" asp-controller="Builder" asp-action="Edit" asp-route-pageId="@draftPage.Id">Редакция</a>
+                        </div>
+                    </article>
+                }
+                @foreach (var item in Model.DraftContent)
+                {
+                    <article class="publishing-row">
+                        <label class="publishing-check">
+                            <input type="checkbox" name="contentIds" value="@item.Id" @(Model.CanPublish ? null : "disabled") />
+                            <span></span>
+                        </label>
+                        <div class="publishing-kind content">@TypeLabel(item.Type)</div>
+                        <div class="publishing-copy">
+                            <strong>@item.Title</strong>
+                            <span>Обновено @item.UpdatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy, HH:mm")</span>
+                        </div>
+                        <div class="publishing-row-actions">
+                            <a class="btn btn-light btn-sm" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="@item.Type" asp-route-editId="@item.Id">Преглед и редакция</a>
+                        </div>
+                    </article>
+                }
+            </div>
+            <div class="publishing-submit">
+                @if (Model.CanPublish)
+                {
+                    <span>Изберете само проверените елементи.</span>
+                    <button class="btn btn-primary" type="submit">Публикувай избраните</button>
+                }
+                else
+                {
+                    <span>Клиентски администратор трябва да направи окончателното публикуване.</span>
+                }
+            </div>
+        </form>
+    }
+</section>
+
+<section class="panel publishing-live">
+    <div class="panel-heading">
+        <div>
+            <span class="section-eyebrow">В сайта сега</span>
+            <h2>Последно публикувано</h2>
+        </div>
+        <a class="btn btn-light" href="/site/@Model.Client.Slug" target="_blank" rel="noopener">Отвори сайта</a>
+    </div>
+    <div class="publishing-live-grid">
+        @foreach (var publishedPage in Model.PublishedPages)
+        {
+            <article>
+                <div><span class="publishing-kind page">Страница</span><strong>@publishedPage.Title</strong></div>
+                @if (Model.CanPublish)
+                {
+                    <form asp-action="ReturnToDraft" method="post" onsubmit="return confirm('Съдържанието ще бъде скрито от публичния сайт. Продължавате ли?')">
+                        <input type="hidden" name="kind" value="page" /><input type="hidden" name="id" value="@publishedPage.Id" />
+                        <button class="btn btn-light btn-sm" type="submit">Върни в чернова</button>
+                    </form>
+                }
+            </article>
+        }
+        @foreach (var item in Model.PublishedContent)
+        {
+            <article>
+                <div><span class="publishing-kind content">@TypeLabel(item.Type)</span><strong>@item.Title</strong></div>
+                @if (Model.CanPublish)
+                {
+                    <form asp-action="ReturnToDraft" method="post" onsubmit="return confirm('Съдържанието ще бъде скрито от публичния сайт. Продължавате ли?')">
+                        <input type="hidden" name="kind" value="content" /><input type="hidden" name="id" value="@item.Id" />
+                        <button class="btn btn-light btn-sm" type="submit">Върни в чернова</button>
+                    </form>
+                }
+            </article>
+        }
+    </div>
+</section>

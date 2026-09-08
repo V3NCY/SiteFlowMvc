@@ -78,6 +78,7 @@ public class RequestWorkflowService : IRequestWorkflowService
             RequestStatus.ForAdmin => $"Тестов домейн и миграция по {marker}: {request.CompanyName}",
             RequestStatus.ForDesigner => $"Дизайн и структура по {marker}: {request.CompanyName}",
             RequestStatus.NeedsReview or RequestStatus.QA => $"QA проверка по {marker}: {request.CompanyName}",
+            RequestStatus.ReadyToLaunch => $"Публикуване на официален домейн по {marker}: {request.CompanyName}",
             RequestStatus.NeedsAttention => $"Повторен контакт по {marker}: {request.CompanyName}",
             RequestStatus.Error => $"Проверка на проблем по {marker}: {request.CompanyName}",
             _ => $"Работа по {marker}: {request.CompanyName}"
@@ -87,9 +88,10 @@ public class RequestWorkflowService : IRequestWorkflowService
             RequestStatus.Waiting when needsDomainHelp => "Клиентът изрично е поискал помощ за домейна. Call Center трябва да поеме заявката и да уточни наличен домейн, желано име и следваща проверка.",
             RequestStatus.Waiting => "Нова заявка от чатбота. Call Center трябва да се свърже с клиента, да потвърди данните и да уточни липсваща информация.",
             RequestStatus.InContact => "Клиентът е поет. Потвърдете брифа, домейна, стария сайт, нужните материали и следващата стъпка към sys admin или дизайнер.",
-            RequestStatus.ForAdmin => "Подгответе тестов домейн, проверете домейна/трансферния код и планирайте миграция от стар сайт, най-често WordPress.",
+            RequestStatus.ForAdmin => "Подгответе тестов домейн, проверете технически стария сайт и планирайте миграцията. Трансферен код се изисква едва след финално одобрение за пускане.",
             RequestStatus.ForDesigner => "Подгответе визуална посока, цветове, менюта, структура и начално оформление върху тестовия сайт.",
             RequestStatus.NeedsReview or RequestStatus.QA => "Проверете визуални, структурни, технически и правописни проблеми. Ако има забележки, върнете конкретна задача към точния човек.",
+            RequestStatus.ReadyToLaunch => "Клиентът е дал финално потвърждение. Направете резервно копие, качете готовия сайт на официалния домейн, проверете DNS/SSL и едва тогава отбележете заявката като онлайн.",
             RequestStatus.NeedsAttention => "Клиентът има нужда от нов контакт или липсваща информация. Опишете какво е уточнено.",
             RequestStatus.Error => "Проверете проблема и решете дали е за sys admin, дизайнер или QA. Оставете конкретни бележки за следващата корекция.",
             _ => "Следваща конкретна стъпка по заявката."
@@ -109,12 +111,31 @@ public class RequestWorkflowService : IRequestWorkflowService
 
     private async Task<ApplicationUser?> FindDefaultAssigneeAsync(RequestStatus status, CancellationToken cancellationToken)
     {
+        var role = status switch
+        {
+            RequestStatus.Waiting or RequestStatus.InContact or RequestStatus.NeedsAttention => TeamRoles.CallCenter,
+            RequestStatus.ForAdmin or RequestStatus.Error or RequestStatus.ReadyToLaunch => TeamRoles.SysAdmin,
+            RequestStatus.ForDesigner => TeamRoles.WebDesigner,
+            RequestStatus.NeedsReview or RequestStatus.QA => TeamRoles.QA,
+            _ => null
+        };
+        if (role is not null)
+        {
+            var byRole = await (from user in _db.Users
+                                join userRole in _db.UserRoles on user.Id equals userRole.UserId
+                                join identityRole in _db.Roles on userRole.RoleId equals identityRole.Id
+                                where user.IsActive && identityRole.Name == role
+                                orderby user.DisplayName
+                                select user).FirstOrDefaultAsync(cancellationToken);
+            if (byRole is not null) return byRole;
+        }
+
         var users = await _db.Users.Where(x => x.IsActive).ToListAsync(cancellationToken);
         return status switch
         {
             RequestStatus.Waiting or RequestStatus.InContact or RequestStatus.NeedsAttention =>
                 FindByProfile(users, "call", "call center"),
-            RequestStatus.ForAdmin or RequestStatus.Error =>
+            RequestStatus.ForAdmin or RequestStatus.Error or RequestStatus.ReadyToLaunch =>
                 FindByProfile(users, "sys", "system", "infrastructure"),
             RequestStatus.ForDesigner =>
                 FindByProfile(users, "venceslava", "designer", "design"),
@@ -140,6 +161,7 @@ public class RequestWorkflowService : IRequestWorkflowService
         RequestStatus.ForAdmin => 8,
         RequestStatus.ForDesigner => 24,
         RequestStatus.NeedsReview or RequestStatus.QA => 8,
+        RequestStatus.ReadyToLaunch => 4,
         RequestStatus.NeedsAttention or RequestStatus.Error => 3,
         _ => 8
     };

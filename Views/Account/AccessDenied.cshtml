@@ -1,2 +1,13 @@
-@{ Layout = "_PublicLayout"; ViewData["Title"] = "Access denied"; }
-<div class="login-wrap"><div class="login-card"><h1>Access denied</h1><p>Your account does not have permission for this area.</p><a class="btn btn-primary" asp-controller="Home" asp-action="Index">Go back</a></div></div>
+@{ Layout = "_PublicLayout"; ViewData["Title"] = "Нямате достъп"; }
+<div class="login-wrap">
+    <div class="login-card">
+        <h1>Нямате достъп</h1>
+        <p>В момента сте влезли с профил, който няма права за тази секция. Излезте и влезте с вашия служебен профил.</p>
+        <div class="hero-actions">
+            <form asp-controller="Account" asp-action="Logout" method="post">
+                <button class="btn btn-primary" type="submit">Изход и вход с друг профил</button>
+            </form>
+            <a class="btn btn-light" asp-controller="Home" asp-action="Index">Към началото</a>
+        </div>
+    </div>
+</div>

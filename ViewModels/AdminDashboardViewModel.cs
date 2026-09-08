@@ -12,4 +12,5 @@ public class AdminDashboardViewModel
     public List<MonitoringIncident> LatestIncidents { get; set; } = new();
     public List<TeamOrder> TeamOrders { get; set; } = new();
     public List<Website> Websites { get; set; } = new();
+    public List<Website> MonitoringSites { get; set; } = new();
 }

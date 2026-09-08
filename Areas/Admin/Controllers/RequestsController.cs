@@ -61,6 +61,7 @@ public class RequestsController : Controller
         ViewBag.LinkedWebsite = await FindLinkedWebsiteAsync(request);
         ViewBag.NextStatus = NextStatus(request.Status);
         ViewBag.CanProvisionTestSite = await CanProvisionTestSiteAsync();
+        ViewBag.CanLaunchOfficialSite = await CanLaunchOfficialSiteAsync();
         var suggestedSlug = WebsiteProvisioningService.Slugify(request.CompanyName);
         ViewBag.SuggestedTestDomain = $"{(string.IsNullOrWhiteSpace(suggestedSlug) ? $"req-{request.Id:0000}" : suggestedSlug)}-test.siteflow.local";
         return View(request);
@@ -90,6 +91,8 @@ public class RequestsController : Controller
         var routedAssigneeId = await _workflow.EnsureTaskForRequestAsync(request, status, shouldAutoRoute ? null : request.AssignedToUserId);
         if (shouldAutoRoute && !string.IsNullOrWhiteSpace(routedAssigneeId))
             request.AssignedToUserId = routedAssigneeId;
+        if (previousStatus != status || previousAssigneeId != request.AssignedToUserId)
+            await EnsureStageHandoffAsync(request, previousAssigneeId, request.AssignedToUserId);
         await SyncLinkedWebsiteAsync(request, status);
         await _db.SaveChangesAsync();
         TempData["Toast"] = "Заявката е обновена.";
@@ -125,6 +128,8 @@ public class RequestsController : Controller
             TempData["Toast"] = "Етапът за системен админ приключва чрез „Създай тестов сайт и предай на дизайнер“.";
             return RedirectToAction(nameof(Details), new { id });
         }
+        if (request.Status == RequestStatus.ReadyToLaunch && !await CanLaunchOfficialSiteAsync())
+            return Forbid();
 
         var nextStatus = NextStatus(request.Status);
         if (nextStatus is null)
@@ -138,12 +143,63 @@ public class RequestsController : Controller
             return RedirectToAction(nameof(Details), new { id });
         }
 
+        var previousAssigneeId = request.AssignedToUserId;
         request.Status = nextStatus.Value;
         var routedAssigneeId = await _workflow.EnsureTaskForRequestAsync(request, request.Status);
         if (!string.IsNullOrWhiteSpace(routedAssigneeId)) request.AssignedToUserId = routedAssigneeId;
+        await EnsureStageHandoffAsync(request, previousAssigneeId, request.AssignedToUserId);
         await SyncLinkedWebsiteAsync(request, request.Status);
         await _db.SaveChangesAsync();
         TempData["Toast"] = $"Заявката премина в „{DisplayLabels.RequestStatusLabel(request.Status)}“.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmClientApproval(int id, string channel, string? note, string? officialDomain)
+    {
+        var request = await _db.WebsiteRequests.FirstOrDefaultAsync(x => x.Id == id && !x.IsArchived);
+        if (request is null) return NotFound();
+        if (request.Status is not RequestStatus.QA and not RequestStatus.NeedsReview)
+        {
+            TempData["Toast"] = "Клиентско одобрение се записва след прегледа и QA.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var website = await FindLinkedWebsiteAsync(request);
+        if (website is null)
+        {
+            TempData["Toast"] = "Заявката още няма свързан тестов сайт.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        var actorId = _userManager.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(actorId)) return Forbid();
+        var channelLabel = channel switch
+        {
+            "Email" => "Писмено по имейл",
+            "Sales" => "Чрез търговеца",
+            _ => "Устно потвърждение"
+        };
+        if (!string.IsNullOrWhiteSpace(officialDomain))
+            request.DomainName = officialDomain.Trim().Replace("https://", "", StringComparison.OrdinalIgnoreCase).Replace("http://", "", StringComparison.OrdinalIgnoreCase).Trim('/');
+
+        var previousAssigneeId = request.AssignedToUserId;
+        request.Status = RequestStatus.ReadyToLaunch;
+        var sysAdminId = await _workflow.EnsureTaskForRequestAsync(request, request.Status);
+        if (!string.IsNullOrWhiteSpace(sysAdminId)) request.AssignedToUserId = sysAdminId;
+        await EnsureStageHandoffAsync(request, previousAssigneeId, request.AssignedToUserId);
+        website.Status = WebsiteStatus.ReadyToLaunch;
+        _db.TeamOrders.Add(new TeamOrder
+        {
+            Title = $"Клиентът одобри сайта по REQ-{request.Id:0000}",
+            Notes = $"{CustomTaskMarker(request)}APPROVAL · {channelLabel} · {TrimTo(note, 700)}",
+            ClientAccountId = website.ClientAccountId,
+            AssignedToUserId = actorId,
+            Priority = WorkPriority.Normal,
+            Status = WorkStatus.Done,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync();
+        TempData["Toast"] = "Одобрението е записано и сайтът е предаден на системния администратор за официално пускане.";
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -187,9 +243,11 @@ public class RequestsController : Controller
         var requestTasks = await _db.TeamOrders.Where(x => x.Notes.Contains(marker)).ToListAsync();
         foreach (var task in requestTasks) task.ClientAccountId = website.ClientAccountId;
 
+        var previousAssigneeId = request.AssignedToUserId;
         request.Status = RequestStatus.ForDesigner;
         var designerId = await _workflow.EnsureTaskForRequestAsync(request, request.Status);
         if (!string.IsNullOrWhiteSpace(designerId)) request.AssignedToUserId = designerId;
+        await EnsureStageHandoffAsync(request, previousAssigneeId, request.AssignedToUserId);
         await _db.SaveChangesAsync();
 
         TempData["Toast"] = $"Тестовият сайт {website.Domain} е готов и заявката е предадена на дизайнера.";
@@ -341,8 +399,25 @@ public class RequestsController : Controller
         request.PendingArchiveAction = "";
         request.ArchiveRequestedAtUtc = null;
         request.ArchiveRequestedByUserId = null;
+        Website? linkedWebsite = null;
+        if (request.WebsiteId.HasValue)
+            linkedWebsite = await _db.Websites.FirstOrDefaultAsync(x => x.Id == request.WebsiteId.Value);
+        else
+            linkedWebsite = await _db.Websites.Include(x => x.ClientAccount).FirstOrDefaultAsync(x =>
+                (request.DomainName != "" && x.Domain == request.DomainName) || x.ClientAccount.CompanyName == request.CompanyName);
+        if (linkedWebsite is not null)
+        {
+            linkedWebsite.IsArchived = false;
+            linkedWebsite.IsDeleted = false;
+            linkedWebsite.ArchivedAtUtc = null;
+            linkedWebsite.ArchivedByUserId = null;
+            linkedWebsite.ArchiveReason = "";
+            linkedWebsite.PendingArchiveAction = "";
+            linkedWebsite.ArchiveRequestedAtUtc = null;
+            linkedWebsite.ArchiveRequestedByUserId = null;
+        }
         await _db.SaveChangesAsync();
-        TempData["Toast"] = "Заявката е върната в активните списъци.";
+        TempData["Toast"] = "Заявката и свързаният сайт са върнати в активните списъци.";
         return RedirectToAction("Index", "Archive", new { area = "Admin" });
     }
 
@@ -358,16 +433,16 @@ public class RequestsController : Controller
 
     private async Task<bool> CanSeeArchiveAsync()
     {
-        var user = await _userManager.GetUserAsync(User);
-        if (user is null) return false;
-        if (User.IsInRole("Admin")) return true;
-        var access = $"{user.UserName} {user.Email} {user.Department} {user.JobTitle}".ToLowerInvariant();
-        return access.Contains("super administrator") || access.Contains("sysadmin") || access.Contains("infrastructure") || access.Contains("system administrator");
+        await Task.CompletedTask;
+        return User.IsInRole("Admin") || User.IsInRole(TeamRoles.SuperAdmin) || User.IsInRole(TeamRoles.SysAdmin);
     }
 
     private async Task<List<WebsiteRequest>> BuildRequestsListAsync(string? q, RequestStatus? status)
     {
-        var query = _db.WebsiteRequests.Include(x => x.WebsiteTemplate).Include(x => x.AssignedToUser).Where(x => !x.IsArchived).AsQueryable();
+        var query = _db.WebsiteRequests.Include(x => x.WebsiteTemplate).Include(x => x.AssignedToUser)
+            .Where(x => !x.IsArchived && !x.IsDeleted &&
+                (!x.WebsiteId.HasValue || _db.Websites.Any(w => w.Id == x.WebsiteId.Value && !w.IsArchived && !w.IsDeleted)))
+            .AsQueryable();
         if (!string.IsNullOrWhiteSpace(q))
         {
             q = q.Trim();
@@ -405,11 +480,18 @@ public class RequestsController : Controller
 
         if (status == RequestStatus.Online)
         {
+            if (!string.IsNullOrWhiteSpace(request.DomainName) && !request.DomainName.Contains("siteflow.local", StringComparison.OrdinalIgnoreCase))
+            {
+                website.Domain = request.DomainName;
+                website.CheckUrl = request.DomainName.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                    ? request.DomainName
+                    : $"https://{request.DomainName}";
+            }
             website.Status = WebsiteStatus.Healthy;
             website.MaintenanceMode = false;
             website.IsMonitoringEnabled = true;
         }
-        else if (status is RequestStatus.NeedsReview or RequestStatus.QA)
+        else if (status is RequestStatus.NeedsReview or RequestStatus.QA or RequestStatus.ReadyToLaunch)
         {
             website.Status = WebsiteStatus.ReadyToLaunch;
         }
@@ -426,7 +508,8 @@ public class RequestsController : Controller
         RequestStatus.ForAdmin => RequestStatus.ForDesigner,
         RequestStatus.ForDesigner => RequestStatus.NeedsReview,
         RequestStatus.NeedsReview => RequestStatus.QA,
-        RequestStatus.QA => RequestStatus.Online,
+        RequestStatus.QA => null,
+        RequestStatus.ReadyToLaunch => RequestStatus.Online,
         RequestStatus.NeedsAttention or RequestStatus.Error => RequestStatus.InContact,
         _ => null
     };
@@ -436,10 +519,75 @@ public class RequestsController : Controller
 
     private async Task<bool> CanProvisionTestSiteAsync()
     {
-        if (User.IsInRole("Admin")) return true;
-        var user = await _userManager.GetUserAsync(User);
-        if (user is null) return false;
-        var profile = $"{user.UserName} {user.Email} {user.Department} {user.JobTitle}".ToLowerInvariant();
-        return profile.Contains("sys") || profile.Contains("system") || profile.Contains("infrastructure");
+        await Task.CompletedTask;
+        return User.IsInRole("Admin") || User.IsInRole(TeamRoles.SuperAdmin) || User.IsInRole(TeamRoles.SysAdmin);
+    }
+
+    private async Task<bool> CanLaunchOfficialSiteAsync()
+    {
+        await Task.CompletedTask;
+        return User.IsInRole("Admin") || User.IsInRole(TeamRoles.SuperAdmin) || User.IsInRole(TeamRoles.SysAdmin);
+    }
+
+    private async Task EnsureStageHandoffAsync(WebsiteRequest request, string? fromUserId, string? toUserId)
+    {
+        fromUserId ??= _userManager.GetUserId(User);
+        if (string.IsNullOrWhiteSpace(fromUserId) || string.IsNullOrWhiteSpace(toUserId) || fromUserId == toUserId) return;
+        if (request.Status is RequestStatus.Online or RequestStatus.Denied) return;
+
+        var duplicate = await _db.TeamHandoffs.AnyAsync(x => x.WebsiteRequestId == request.Id && x.ToUserId == toUserId &&
+            x.Status != HandoffStatus.Completed && x.Title.Contains($"{request.Status}"));
+        if (duplicate) return;
+
+        var prior = await _db.TeamHandoffs.Where(x => x.WebsiteRequestId == request.Id && x.Status != HandoffStatus.Completed).ToListAsync();
+        foreach (var item in prior)
+        {
+            item.Status = HandoffStatus.Completed;
+            item.CompletedAtUtc = DateTime.UtcNow;
+            item.ResponseNote = string.IsNullOrWhiteSpace(item.ResponseNote) ? "Етапът е придвижен към следващия екип." : item.ResponseNote;
+        }
+
+        var fromUser = await _db.Users.FindAsync(fromUserId);
+        var toUser = await _db.Users.FindAsync(toUserId);
+        if (fromUser is null || toUser is null) return;
+        var website = request.WebsiteId.HasValue ? await _db.Websites.FindAsync(request.WebsiteId.Value) : null;
+        _db.TeamHandoffs.Add(new TeamHandoff
+        {
+            WebsiteRequestId = request.Id,
+            WebsiteId = website?.Id,
+            ClientAccountId = website?.ClientAccountId,
+            FromUserId = fromUserId,
+            ToUserId = toUserId,
+            FromRole = await FunctionalRoleAsync(fromUser),
+            ToRole = await FunctionalRoleAsync(toUser),
+            Title = $"{request.Status}: {DisplayLabels.RequestStatusLabel(request.Status)} · {request.CompanyName}",
+            Instructions = StageInstructions(request.Status),
+            Priority = request.Status is RequestStatus.Error or RequestStatus.NeedsAttention ? WorkPriority.High : WorkPriority.Normal,
+            DueAtUtc = DateTime.UtcNow.AddHours(request.Status == RequestStatus.ForDesigner ? 24 : 8)
+        });
+    }
+
+    private async Task<string> FunctionalRoleAsync(ApplicationUser user)
+    {
+        var roles = await _userManager.GetRolesAsync(user);
+        return roles.FirstOrDefault(TeamRoles.FunctionalRoles.Contains) ?? "Staff";
+    }
+
+    private static string StageInstructions(RequestStatus status) => status switch
+    {
+        RequestStatus.ForAdmin => "Създайте тестов домейн, подгответе миграцията и предайте готова среда на дизайнера.",
+        RequestStatus.ForDesigner => "Оформете цветове, структура, менюта и съдържание върху тестовия сайт.",
+        RequestStatus.NeedsReview or RequestStatus.QA => "Проверете визуално, технически, структурно и правописно. Върнете конкретни забележки към точния човек.",
+        RequestStatus.ReadyToLaunch => "Клиентът е одобрил сайта. Качете го на официалния домейн, проверете DNS, SSL и формите, след което го отбележете като онлайн.",
+        RequestStatus.InContact => "Потвърдете брифа и липсващата информация с клиента.",
+        RequestStatus.NeedsAttention => "Свържете се отново и опишете резултата.",
+        RequestStatus.Error => "Диагностицирайте проблема и посочете конкретното решение.",
+        _ => "Приемете етапа и опишете резултата преди следващото предаване."
+    };
+
+    private static string TrimTo(string? value, int max)
+    {
+        var clean = value?.Trim() ?? string.Empty;
+        return clean.Length <= max ? clean : clean[..max];
     }
 }

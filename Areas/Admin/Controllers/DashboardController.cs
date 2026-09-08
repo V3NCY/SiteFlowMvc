@@ -39,10 +39,16 @@ public class DashboardController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> RunScan()
+    public async Task<IActionResult> RunScan(int[] websiteIds)
     {
-        var count = await _monitor.RunAllAsync();
-        TempData["Toast"] = $"Monitoring scan completed for {count} websites.";
+        if (websiteIds.Length == 0)
+        {
+            TempData["Toast"] = "Изберете поне един сайт за проверка.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var count = await _monitor.RunSelectedAsync(websiteIds);
+        TempData["Toast"] = $"AI мониторингът провери {count} избрани сайта.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -60,19 +66,23 @@ public class DashboardController : Controller
 
     private async Task<AdminDashboardViewModel> BuildDashboardModelAsync()
     {
-        var websites = await _db.Websites.AsNoTracking().Where(x => !x.IsArchived).ToListAsync();
+        var websites = await _db.Websites.AsNoTracking().Where(x => !x.IsArchived && !x.IsDeleted).ToListAsync();
+        var monitorableSites = await _db.Websites.AsNoTracking().Include(x => x.ClientAccount)
+            .Where(x => !x.IsArchived && !x.IsDeleted && !x.MaintenanceMode && x.IsMonitoringEnabled && x.CheckUrl != "")
+            .OrderBy(x => x.ClientAccount.CompanyName).ToListAsync();
         return new AdminDashboardViewModel
         {
             ActiveSites = websites.Count,
-            OpenIncidents = await _db.MonitoringIncidents.CountAsync(x => x.Status != IncidentStatus.Resolved),
-            CriticalIncidents = await _db.MonitoringIncidents.CountAsync(x => x.Status != IncidentStatus.Resolved && x.Severity == IncidentSeverity.Critical),
-            NewRequests = await _db.WebsiteRequests.CountAsync(x => !x.IsArchived && x.AssignedToUserId == null && x.Status != RequestStatus.Online && x.Status != RequestStatus.Denied),
+            OpenIncidents = await _db.MonitoringIncidents.CountAsync(x => x.Status != IncidentStatus.Resolved && x.Status != IncidentStatus.Ignored && !x.Website.IsArchived && !x.Website.IsDeleted),
+            CriticalIncidents = await _db.MonitoringIncidents.CountAsync(x => x.Status != IncidentStatus.Resolved && x.Status != IncidentStatus.Ignored && x.Severity == IncidentSeverity.Critical && !x.Website.IsArchived && !x.Website.IsDeleted),
+            NewRequests = await _db.WebsiteRequests.CountAsync(x => !x.IsArchived && !x.IsDeleted && x.AssignedToUserId == null && x.Status != RequestStatus.Online && x.Status != RequestStatus.Denied),
             AverageUptime = websites.Count == 0 ? 100m : Math.Round(websites.Average(x => x.UptimePercent), 2),
-            LatestRequests = await _db.WebsiteRequests.Include(x => x.WebsiteTemplate).Include(x => x.AssignedToUser).Where(x => !x.IsArchived && x.AssignedToUserId == null && x.Status != RequestStatus.Online && x.Status != RequestStatus.Denied).OrderByDescending(x => x.CreatedAtUtc).Take(6).ToListAsync(),
-            ActiveAssignedRequests = await _db.WebsiteRequests.Include(x => x.WebsiteTemplate).Include(x => x.AssignedToUser).Where(x => !x.IsArchived && x.AssignedToUserId != null && x.Status != RequestStatus.Online && x.Status != RequestStatus.Denied).OrderByDescending(x => x.CreatedAtUtc).Take(6).ToListAsync(),
-            LatestIncidents = await _db.MonitoringIncidents.Include(x => x.Website).Include(x => x.AssignedToUser).Where(x => x.Status != IncidentStatus.Resolved).OrderByDescending(x => x.DetectedAtUtc).Take(3).ToListAsync(),
-            TeamOrders = await _db.TeamOrders.Include(x => x.ClientAccount).Include(x => x.AssignedToUser).Where(x => x.Status != WorkStatus.Done && x.AssignedToUserId != "").OrderBy(x => x.DueAtUtc).Take(6).ToListAsync(),
-            Websites = await _db.Websites.Include(x => x.ClientAccount).Include(x => x.WebsiteTemplate).Where(x => !x.IsArchived).OrderBy(x => x.ClientAccount.CompanyName).Take(8).ToListAsync()
+            LatestRequests = await _db.WebsiteRequests.Include(x => x.WebsiteTemplate).Include(x => x.AssignedToUser).Where(x => !x.IsArchived && !x.IsDeleted && x.AssignedToUserId == null && x.Status != RequestStatus.Online && x.Status != RequestStatus.Denied).OrderByDescending(x => x.CreatedAtUtc).Take(6).ToListAsync(),
+            ActiveAssignedRequests = await _db.WebsiteRequests.Include(x => x.WebsiteTemplate).Include(x => x.AssignedToUser).Where(x => !x.IsArchived && !x.IsDeleted && x.AssignedToUserId != null && x.Status != RequestStatus.Online && x.Status != RequestStatus.Denied).OrderByDescending(x => x.CreatedAtUtc).Take(6).ToListAsync(),
+            LatestIncidents = await _db.MonitoringIncidents.Include(x => x.Website).Include(x => x.AssignedToUser).Where(x => x.Status != IncidentStatus.Resolved && x.Status != IncidentStatus.Ignored && !x.Website.IsArchived && !x.Website.IsDeleted).OrderByDescending(x => x.DetectedAtUtc).Take(3).ToListAsync(),
+            TeamOrders = await _db.TeamOrders.Include(x => x.ClientAccount).Include(x => x.AssignedToUser).Where(x => !x.IsArchived && !x.IsDeleted && x.Status != WorkStatus.Done && x.AssignedToUserId != "").OrderBy(x => x.DueAtUtc).Take(6).ToListAsync(),
+            Websites = await _db.Websites.Include(x => x.ClientAccount).Include(x => x.WebsiteTemplate).Include(x => x.ManagedProfile).Where(x => !x.IsArchived && !x.IsDeleted).OrderBy(x => x.ClientAccount.CompanyName).Take(8).ToListAsync(),
+            MonitoringSites = monitorableSites
         };
     }
 }

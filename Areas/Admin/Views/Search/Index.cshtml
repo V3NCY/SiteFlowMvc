@@ -1,0 +1,32 @@
+@model AdminSearchViewModel
+@{ ViewData["Title"] = "Търсене"; }
+
+<section class="search-workspace">
+    <div class="search-title"><span>Глобално търсене</span><h1>Намерете всичко от едно място</h1><p>Институция, домейн, телефон, заявка, служител, задача или AI сигнал.</p></div>
+    <form asp-action="Index" method="get" class="search-main-form">
+        <span>⌕</span><input name="q" value="@Model.Query" autofocus placeholder="Напр. Тутракан, REQ-0012, домейн или телефон" />
+        <select name="scope"><option value="all" selected="@(Model.Scope == "all")">Навсякъде</option><option value="requests" selected="@(Model.Scope == "requests")">Заявки</option><option value="sites" selected="@(Model.Scope == "sites")">Сайтове</option><option value="tasks" selected="@(Model.Scope == "tasks")">Задачи</option><option value="team" selected="@(Model.Scope == "team")">Екип</option><option value="incidents" selected="@(Model.Scope == "incidents")">AI сигнали</option></select>
+        <button class="btn btn-primary">Търси</button>
+    </form>
+</section>
+
+@if (Model.SavedSearches.Count > 0)
+{
+    <section class="saved-searches"><strong>Моите филтри</strong>@foreach (var saved in Model.SavedSearches) { <div><a asp-action="Index" asp-route-q="@saved.Query" asp-route-scope="@saved.Scope">@saved.Name <small>@saved.Query</small></a><form asp-action="DeleteSaved" method="post"><input type="hidden" name="id" value="@saved.Id" /><button title="Премахни" aria-label="Премахни">×</button></form></div> }</section>
+}
+
+@if (Model.Query.Length >= 2)
+{
+    <div class="search-result-head"><div><h2>@Model.Results.Count резултата</h2><p>за „@Model.Query“</p></div><details><summary class="btn btn-light btn-sm">Запази филтъра</summary><form asp-action="Save" method="post" class="save-search-form"><input type="hidden" name="query" value="@Model.Query" /><input type="hidden" name="scope" value="@Model.Scope" /><input class="input" name="name" required placeholder="Име на филтъра" /><button class="btn btn-primary btn-sm">Запази</button></form></details></div>
+    <section class="search-results">
+        @if (Model.Results.Count == 0) { <div class="search-empty"><strong>Няма намерени записи</strong><span>Проверете изписването или потърсете във всички раздели.</span></div> }
+        @foreach (var result in Model.Results)
+        {
+            <a class="search-result @result.Accent" href="@result.Url"><span class="result-type">@result.TypeLabel</span><div><strong>@result.Title</strong><small>@result.Subtitle</small></div><span class="result-status">@result.Status</span><b>→</b></a>
+        }
+    </section>
+}
+else
+{
+    <div class="search-empty large"><strong>Започнете с име, код, телефон или домейн</strong><span>Натиснете „/“ от всеки админ екран, за да отворите търсенето.</span></div>
+}

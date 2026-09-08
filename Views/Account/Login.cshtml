@@ -2,7 +2,7 @@
 @{ Layout = "_PublicLayout"; ViewData["Title"] = "Вход"; }
 <div class="login-wrap"><div class="login-card">
     <div class="login-brand"><span class="brand-mark">oSF</span><div><strong>ORAK AI SiteFlow </strong><small>Операционен център</small></div></div>
-    <h1>Добре дошли</h1><p>Влезте в админ работното място или в частния клиентски CMS.</p>
+    <h1>Добре дошли</h1><p>Влезте в административното работно място или прегледайте клиентския портал.</p>
     <form asp-action="Login" method="post">
         <input type="hidden" asp-for="ReturnUrl" /><div asp-validation-summary="ModelOnly" class="validation"></div>
         <label>Имейл или потребителско име</label><input asp-for="Login" class="input" autocomplete="username" /><span asp-validation-for="Login" class="validation"></span>
@@ -10,9 +10,5 @@
         <label class="checkbox"><input asp-for="RememberMe" /> Запомни ме</label>
         <button class="btn btn-primary btn-block" type="submit">Вход</button>
     </form>
-    <div class="demo-logins"><strong>Демо акаунти</strong>
-        <code>admin-venceslava / Admin123!</code>
-        <code>designer&#64;siteflow.local / Staff123!</code>
-        <code>sysadmin&#64;siteflow.local / Staff123!</code>
-        <code>client&#64;arkodental.bg / Client123!</code></div>
+    <div class="login-security-note"><strong>Защитен служебен достъп</strong><small>Използвайте личния профил, предоставен от супер администратор. Данните за вход на останалите потребители не се показват.</small></div>
 </div></div>

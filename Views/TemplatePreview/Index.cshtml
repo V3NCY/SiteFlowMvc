@@ -49,10 +49,14 @@
     <meta name="robots" content="noindex,nofollow" />
     <title>@Model.Name - преглед</title>
     <link rel="stylesheet" href="~/css/template-preview.css" asp-append-version="true" />
-    <style>:root{--tp-accent:@Model.Accent;--tp-image:url('@image');}</style>
+    <style>:root{--tp-accent:@Model.Accent;--tp-image:url('@image');}@Html.Raw(Model.DesignCss)</style>
 </head>
 <body class="tp-page tp-@family tp-@variant">
-@if (variant == "editorial")
+@if (!string.IsNullOrWhiteSpace(Model.DesignHtml))
+{
+    @Html.Raw(Model.DesignHtml)
+}
+else if (variant == "editorial")
 {
     <div class="tp-notice"><span>@Model.Industry</span><span>Прием и важни съобщения</span><a href="#contact">Контакти</a></div>
     <header class="tp-editorial-header">
@@ -150,5 +154,9 @@ else
     </div>
 }
 <footer class="tp-preview-footer" id="contact"><span>Интерактивен преглед: @Model.Name</span><button type="button" onclick="window.close()">Затвори прегледа</button></footer>
+@if (!string.IsNullOrWhiteSpace(Model.DesignJavaScript))
+{
+    <script>@Html.Raw(Model.DesignJavaScript)</script>
+}
 </body>
 </html>

@@ -16,7 +16,7 @@
     <title>@pageTitle · @Model.Client.CompanyName</title>
     @if (Model.CurrentItem is not null && !string.IsNullOrWhiteSpace(Model.CurrentItem.Summary)) { <meta name="description" content="@Model.CurrentItem.Summary" /> }
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <style>:root{--website-accent:@accent;}</style>
+    <style>:root{--website-accent:@accent;}@Html.Raw(Model.Website.CustomCss)</style>
 </head>
 <body class="website-view-shell public-module-shell">
     @if (Model.Website.MaintenanceMode && isEditor)
@@ -75,6 +75,7 @@
         </main>
     }
     <footer class="website-footer"><div class="website-container website-footer-inner"><div><strong>@Model.Client.CompanyName</strong><span>© @DateTime.Now.Year</span></div><span>Изграден със SiteFlow</span></div></footer>
+    @if (!string.IsNullOrWhiteSpace(Model.Website.CustomJavaScript)) { <script>@Html.Raw(Model.Website.CustomJavaScript)</script> }
 </body>
 </html>
 

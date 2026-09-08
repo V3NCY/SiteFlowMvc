@@ -8,5 +8,14 @@ SITEFLOW — VISUAL STUDIO 2022 / .NET 8 EDITION
 6. Build > Rebuild Solution.
 7. Press the green SiteFlowMvc / HTTPS play button.
 
-Demo admin: admin@siteflow.local / Admin123!
-Demo client: client@arkodental.bg / Client123!
+Before the first start of a new database, set these environment variables:
+SITEFLOW_ADMIN_PASSWORD — initial super admin password
+SITEFLOW_STAFF_PASSWORD — initial team-member password
+SITEFLOW_CLIENT_PASSWORD — initial client password
+
+Accounts:
+Super admin / Web designer: admin-venceslava
+Sys admin: sysadmin@siteflow.local
+QA: qa@siteflow.local
+Call center: callcenter@siteflow.local
+Client view: client@arkodental.bg

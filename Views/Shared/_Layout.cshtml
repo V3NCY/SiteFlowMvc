@@ -1,8 +1,11 @@
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
     var title = ViewData["Title"]?.ToString() ?? "SiteFlow";
-    var canManageTemplates = User.IsInRole("Admin") || (User.Identity?.Name?.Contains("designer", StringComparison.OrdinalIgnoreCase) ?? false) || (User.Identity?.Name?.Contains("sysadmin", StringComparison.OrdinalIgnoreCase) ?? false);
-    var canSeeArchiveLink = User.IsInRole("Admin") || (User.Identity?.Name?.Contains("sysadmin", StringComparison.OrdinalIgnoreCase) ?? false) || string.Equals(User.Identity?.Name, "admin@siteflow.local", StringComparison.OrdinalIgnoreCase);
+    var isSuperAdmin = User.IsInRole("Admin") || User.IsInRole(TeamRoles.SuperAdmin);
+    var canManageTemplates = isSuperAdmin || User.IsInRole(TeamRoles.WebDesigner) || User.IsInRole(TeamRoles.SysAdmin);
+    var canManageInfrastructure = isSuperAdmin || User.IsInRole(TeamRoles.SysAdmin);
+    var currentRole = TeamRoles.FunctionalRoles.FirstOrDefault(User.IsInRole) ?? (User.IsInRole("Admin") ? TeamRoles.SuperAdmin : "Staff");
 }
 <!DOCTYPE html>
 <html lang="bg">
@@ -22,38 +25,51 @@
         <div class="nav-label">Работно място</div>
         <nav class="nav">
             <a class="nav-link @(controller == "Dashboard" ? "active" : "")" asp-area="Admin" asp-controller="Dashboard" asp-action="Index"><span>⌂</span>Табло</a>
+            <a class="nav-link @(controller == "AiOperations" ? "active" : "")" asp-area="Admin" asp-controller="AiOperations" asp-action="Index"><span>✦</span>AI център</a>
             <a class="nav-link @(controller == "Requests" ? "active" : "")" asp-area="Admin" asp-controller="Requests" asp-action="Index"><span>✉</span>Заявки</a>
             @if (canManageTemplates)
             {
                 <a class="nav-link @(controller == "Templates" ? "active" : "")" asp-area="Admin" asp-controller="Templates" asp-action="Index"><span>▦</span>Шаблони</a>
             }
-            @if (User.IsInRole("Admin"))
+            @if (isSuperAdmin)
             {
                 <a class="nav-link @(controller == "Team" ? "active" : "")" asp-area="Admin" asp-controller="Team" asp-action="Index"><span>👥</span>Екип</a>
             }
-            <a class="nav-link @(controller == "System" ? "active" : "")" asp-area="Admin" asp-controller="System" asp-action="Index"><span>⚙</span>Система</a>
+            @if (canManageInfrastructure)
+            {
+                <a class="nav-link @(controller == "System" ? "active" : "")" asp-area="Admin" asp-controller="System" asp-action="Index"><span>⚙</span>Система</a>
+            }
             <a class="nav-link chatbot" asp-area="" asp-controller="Chatbot" asp-action="Index" target="_blank"><span>✦</span>Клиентски чатбот <b>↗</b></a>
         </nav>
         <div class="nav-label">Клиентски сайтове</div>
         <nav class="nav">
-            <a class="nav-link @(controller == "Websites" ? "active" : "")" asp-area="Admin" asp-controller="Websites" asp-action="Index"><span>🌐</span>Сайтове</a>
-            <a class="nav-link @(controller == "ClientCms" ? "active" : "")" asp-area="Admin" asp-controller="ClientCms" asp-action="Index"><span>◫</span>Клиентски CMS</a>
-            <a class="nav-link @(controller == "Migration" ? "active" : "")" asp-area="Admin" asp-controller="Migration" asp-action="Index"><span>↗</span>Миграция и пускане</a>
-            @if (canSeeArchiveLink)
+            <a class="nav-link @(controller == "Websites" && action != "Dossiers" && action != "Dossier" ? "active" : "")" asp-area="Admin" asp-controller="Websites" asp-action="Index"><span>🌐</span>Сайтове</a>
+            <a class="nav-link @(controller == "Websites" && (action == "Dossiers" || action == "Dossier") ? "active" : "")" asp-area="Admin" asp-controller="Websites" asp-action="Dossiers"><span>▤</span>Досиета</a>
+            <a class="nav-link @(controller == "Payments" ? "active" : "")" asp-area="Admin" asp-controller="Payments" asp-action="Index"><span>▤</span>Плащания</a>
+            <a class="nav-link @(controller == "ProjectControl" ? "active" : "")" asp-area="Admin" asp-controller="ProjectControl" asp-action="Index"><span>◎</span>Контролна стая</a>
+            @if (canManageTemplates)
             {
-                <a class="nav-link @(controller == "Archive" ? "active" : "")" asp-area="Admin" asp-controller="Archive" asp-action="Index"><span>▣</span>Скрит архив</a>
+                <a class="nav-link @(controller == "ClientCms" ? "active" : "")" asp-area="Admin" asp-controller="ClientCms" asp-action="Index"><span>◫</span>Клиентски CMS</a>
+            }
+            @if (canManageInfrastructure)
+            {
+                <a class="nav-link @(controller == "Migration" ? "active" : "")" asp-area="Admin" asp-controller="Migration" asp-action="Index"><span>↗</span>Миграция и пускане</a>
+                <a class="nav-link @(controller == "Archive" ? "active" : "")" asp-area="Admin" asp-controller="Archive" asp-action="Index"><span>▣</span>Архив</a>
             }
         </nav>
         </div>
         <div class="sidebar-user">
             <div class="avatar">@((User.Identity?.Name ?? "A").Substring(0,1).ToUpperInvariant())</div>
-            <div><strong>@User.Identity?.Name</strong><small>@(User.IsInRole("Admin") ? "Администратор" : "Екип")</small></div>
+            <div><strong>@User.Identity?.Name</strong><small>@TeamRoles.Label(currentRole)</small></div>
         </div>
     </aside>
     <main class="main">
         <header class="topbar">
             <button type="button" class="icon-button mobile-only" onclick="toggleSidebar()">☰</button>
             <div><h2>@title</h2><span>Контролен център SiteFlow</span></div>
+            <form class="top-search" asp-area="Admin" asp-controller="Search" asp-action="Index" method="get">
+                <span>⌕</span><input name="q" value="@(controller == "Search" ? Context.Request.Query["q"] : "")" placeholder="Търсене в SiteFlow" aria-label="Глобално търсене" /><kbd>/</kbd>
+            </form>
             <div class="top-actions">
                 <span class="system-online"><i></i> AI мониторът работи</span>
                 <form asp-area="" asp-controller="Account" asp-action="Logout" method="post"><button class="btn btn-light" type="submit">Изход</button></form>

@@ -22,6 +22,8 @@
         </nav>
         <div class="nav-label">Публикуване</div>
         <nav class="nav">
+            <a class="nav-link @(controller == "Publishing" ? "active" : "")" asp-area="Client" asp-controller="Publishing" asp-action="Index"><span>✓</span>Център за публикуване</a>
+            <a class="nav-link @(controller == "Assistant" ? "active" : "")" asp-area="Client" asp-controller="Assistant" asp-action="Index"><span>✦</span>Боби помощник</a>
             <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] != "Event" && Context.Request.Query["type"] != "Document" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="News"><span>▤</span>Новини</a>
             <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] == "Event" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Event"><span>◷</span>Събития</a>
             <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] == "Document" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Document"><span>▧</span>Документи</a>
@@ -44,6 +46,7 @@
             <div><h2>@title</h2><span>Управление на сайта</span></div>
             <div class="top-actions">
                 <a class="btn btn-primary btn-sm client-view-site-button" asp-area="Client" asp-controller="Builder" asp-action="Edit">Редактирай сайта</a>
+                <a class="btn btn-light btn-sm" asp-area="Client" asp-controller="Website" asp-action="ViewSite" target="_blank" rel="noopener">Отвори сайта</a>
                 <span class="system-online"><i></i> Сайтът е защитен</span>
                 <form asp-area="" asp-controller="Account" asp-action="Logout" method="post"><button class="btn btn-light" type="submit">Изход</button></form>
             </div>

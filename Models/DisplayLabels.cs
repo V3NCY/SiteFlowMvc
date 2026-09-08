@@ -14,6 +14,7 @@ public static class DisplayLabels
         RequestStatus.Denied => "Отказан",
         RequestStatus.Error => "Грешка",
         RequestStatus.NeedsAttention => "Нуждае се от внимание",
+        RequestStatus.ReadyToLaunch => "Одобрен за пускане",
         _ => status.ToString()
     };
 
@@ -29,6 +30,7 @@ public static class DisplayLabels
         RequestStatus.Denied => "Заявката е отказана или спряна.",
         RequestStatus.Error => "Има проблем, който трябва да се провери от дизайнер и системен админ.",
         RequestStatus.NeedsAttention => "Екипът трябва отново да се свърже с клиента.",
+        RequestStatus.ReadyToLaunch => "Клиентът е потвърдил сайта. Системният администратор трябва да го качи на официалния домейн.",
         _ => ""
     };
 
@@ -36,7 +38,7 @@ public static class DisplayLabels
     {
         RequestStatus.Online => "success",
         RequestStatus.Error or RequestStatus.Denied => "critical",
-        RequestStatus.NeedsAttention or RequestStatus.ForAdmin => "warning",
+        RequestStatus.NeedsAttention or RequestStatus.ForAdmin or RequestStatus.ReadyToLaunch => "warning",
         RequestStatus.ForDesigner or RequestStatus.NeedsReview or RequestStatus.QA => "normal",
         _ => ""
     };

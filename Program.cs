@@ -28,6 +28,18 @@ builder.Services
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddDefaultTokenProviders();
 
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(TeamPolicies.Operations, policy => policy.RequireRole(
+        "Admin", "Staff", TeamRoles.SuperAdmin, TeamRoles.WebDesigner,
+        TeamRoles.SysAdmin, TeamRoles.CallCenter, TeamRoles.QA, TeamRoles.Marketing));
+    options.AddPolicy(TeamPolicies.ManageTeam, policy => policy.RequireRole("Admin", TeamRoles.SuperAdmin));
+    options.AddPolicy(TeamPolicies.ManageDesign, policy => policy.RequireRole(
+        "Admin", TeamRoles.SuperAdmin, TeamRoles.WebDesigner, TeamRoles.SysAdmin));
+    options.AddPolicy(TeamPolicies.ManageInfrastructure, policy => policy.RequireRole(
+        "Admin", TeamRoles.SuperAdmin, TeamRoles.SysAdmin));
+});
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
@@ -43,16 +55,30 @@ builder.Services.AddHttpClient<IWebsiteMonitoringService, WebsiteMonitoringServi
     client.Timeout = TimeSpan.FromSeconds(10);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("SiteFlow-Monitor/1.0");
 });
+builder.Services.AddHttpClient<IAiContentService, OpenAiContentService>(client =>
+{
+    client.BaseAddress = new Uri("https://api.openai.com/v1/");
+    client.Timeout = TimeSpan.FromSeconds(75);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("SiteFlow-Bobi/1.0");
+});
 builder.Services.AddScoped<ICurrentClientService, CurrentClientService>();
 builder.Services.AddScoped<IRequestWorkflowService, RequestWorkflowService>();
 builder.Services.AddScoped<IWebsiteProvisioningService, WebsiteProvisioningService>();
 builder.Services.AddScoped<ICmsOperationsService, CmsOperationsService>();
+builder.Services.AddScoped<ManagedSitesImporter>();
 
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
     await SeedData.InitializeAsync(scope.ServiceProvider);
+    var importIndex = Array.FindIndex(args, x => string.Equals(x, "--import-managed-sites", StringComparison.OrdinalIgnoreCase));
+    if (importIndex >= 0 && importIndex + 1 < args.Length)
+    {
+        var result = await scope.ServiceProvider.GetRequiredService<ManagedSitesImporter>().ImportAsync(args[importIndex + 1]);
+        Console.WriteLine($"Managed sites import completed. Created: {result.Created}, updated: {result.Updated}.");
+        return;
+    }
 }
 
 if (!app.Environment.IsDevelopment())

@@ -20,7 +20,7 @@ public class SiteController : Controller
 
     [HttpGet("/site/{clientSlug}")]
     [HttpGet("/site/{clientSlug}/{*pageSlug}")]
-    public async Task<IActionResult> Index(string clientSlug, string? pageSlug)
+    public async Task<IActionResult> Index(string clientSlug, string? pageSlug, bool edit = false)
     {
         var client = await _db.ClientAccounts
             .AsNoTracking()
@@ -48,9 +48,10 @@ public class SiteController : Controller
 
         var normalizedSlug = (pageSlug ?? string.Empty).Trim('/');
 
+        var canEdit = edit && await CanEditSiteAsync(client.Id);
         var publishedPages = await _db.CmsPages
             .AsNoTracking()
-            .Where(x => x.WebsiteId == website.Id && x.Status == ContentStatus.Published)
+            .Where(x => x.WebsiteId == website.Id && (x.Status == ContentStatus.Published || canEdit && x.Status == ContentStatus.Draft))
             .OrderBy(x => x.MenuOrder)
             .ThenBy(x => x.Title)
             .ToListAsync();
@@ -68,6 +69,7 @@ public class SiteController : Controller
             Website = website,
             CurrentPage = currentPage,
             NavigationPages = publishedPages.Where(x => x.ShowInMenu && x.Language == currentPage.Language).OrderBy(x => x.MenuOrder).ThenBy(x => x.Title).ToList(),
+            LanguagePages = publishedPages.GroupBy(x => x.Language).Select(x => x.OrderBy(p => p.ParentPageId.HasValue).ThenBy(p => p.MenuOrder).First()).ToList(),
             IsPreview = false,
             AvailableModules = await GetAvailableModulesAsync(website.Id)
         });
@@ -140,5 +142,17 @@ public class SiteController : Controller
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         return !string.IsNullOrWhiteSpace(userId) &&
                await _db.ClientMemberships.AsNoTracking().AnyAsync(x => x.ClientAccountId == clientAccountId && x.UserId == userId);
+    }
+
+    private async Task<bool> CanEditSiteAsync(int clientAccountId)
+    {
+        if (User.IsInRole("Admin") || User.IsInRole("Staff")) return true;
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return false;
+        var role = await _db.ClientMemberships.AsNoTracking()
+            .Where(x => x.ClientAccountId == clientAccountId && x.UserId == userId)
+            .Select(x => x.ClientRole)
+            .FirstOrDefaultAsync();
+        return role is not null && ClientRoles.CanEditContent(role);
     }
 }

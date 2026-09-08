@@ -1,0 +1,176 @@
+@model AiOperationsViewModel
+@{
+    ViewData["Title"] = "AI Оперативен център";
+    var focus = Model.Focus;
+}
+
+<section class="aiops-hero">
+    <div>
+        <span>Единен работен поток</span>
+        <h1>AI Оперативен център</h1>
+        <p>От първата заявка до готовия сайт: етапи, отговорници, рискове и следващо действие на едно място.</p>
+    </div>
+    <a class="btn btn-primary" asp-area="Admin" asp-controller="Requests" asp-action="Index">Всички заявки</a>
+</section>
+
+<section class="aiops-stats" aria-label="Оперативна статистика">
+    <div class="aiops-stat attention"><span>!</span><div><strong>@Model.AttentionCount</strong><small>Искат внимание</small></div></div>
+    <div class="aiops-stat active"><span>↗</span><div><strong>@Model.InProgressCount</strong><small>В работа</small></div></div>
+    <div class="aiops-stat qa"><span>✓</span><div><strong>@Model.ReadyForQaCount</strong><small>Готови за QA</small></div></div>
+    <div class="aiops-stat launch"><span>●</span><div><strong>@Model.ReadyToLaunchCount</strong><small>Готови / онлайн</small></div></div>
+</section>
+
+<div class="aiops-workspace">
+    <section class="aiops-panel aiops-attention">
+        <header class="aiops-panel-head">
+            <div><span>Дневен фокус</span><h2>Какво изисква внимание?</h2></div>
+            <strong>@Model.AttentionCount</strong>
+        </header>
+        <div class="aiops-attention-list">
+            @if (Model.AttentionItems.Count == 0)
+            {
+                <div class="aiops-empty"><strong>Няма критични действия</strong><span>Всички текущи процеси се движат нормално.</span></div>
+            }
+            else
+            {
+                @foreach (var item in Model.AttentionItems)
+                {
+                    <a class="aiops-alert @item.Level" href="@item.Url">
+                        <span class="aiops-alert-mark">@(item.Level == "critical" ? "!" : item.Level == "warning" ? "•" : "i")</span>
+                        <span class="aiops-alert-main">
+                            <small>@item.Kind</small>
+                            <strong>@item.Title</strong>
+                            <em>@item.Detail</em>
+                            <span>@item.Owner · @item.Timing</span>
+                        </span>
+                        <b>@item.ActionLabel →</b>
+                    </a>
+                }
+            }
+        </div>
+    </section>
+
+    <section class="aiops-panel aiops-focus">
+        @if (focus is null)
+        {
+            <div class="aiops-empty large"><strong>Все още няма активен проект</strong><span>Новите заявки ще се появят тук автоматично.</span></div>
+        }
+        else
+        {
+            <header class="aiops-focus-head">
+                <div>
+                    <span>Избран проект · @focus.Reference</span>
+                    <h2>@focus.Name</h2>
+                    <p>@focus.Template · Отговорник: @focus.Owner</p>
+                </div>
+                <div class="aiops-progress-score"><strong>@focus.Progress%</strong><span>готовност</span></div>
+            </header>
+
+            <div class="aiops-pipeline" aria-label="Етапи на проекта">
+                @for (var i = 0; i < focus.Stages.Count; i++)
+                {
+                    var stage = focus.Stages[i];
+                    <div class="aiops-stage @stage.State">
+                        <span>@(stage.State == "done" ? "✓" : (i + 1).ToString())</span>
+                        <strong>@stage.Name</strong>
+                        <small>@stage.StateLabel</small>
+                        <em>@stage.Owner</em>
+                    </div>
+                }
+            </div>
+
+            <div class="aiops-progress"><span style="width:@focus.Progress%"></span></div>
+            <div class="aiops-next">
+                <span>Следващо действие</span>
+                <strong>@focus.NextAction</strong>
+            </div>
+            <div class="aiops-focus-actions">
+                <a class="btn btn-primary" href="@focus.ProjectUrl">Отвори проекта</a>
+                @if (focus.WebsiteId.HasValue)
+                {
+                    <a class="btn btn-light" asp-area="Admin" asp-controller="ProjectControl" asp-action="Index" asp-route-websiteId="@focus.WebsiteId.Value">Контролна стая</a>
+                }
+                @if (Model.CanManageInfrastructure)
+                {
+                    @if (focus.MigrationUrl is not null)
+                    {
+                        <a class="btn btn-light" href="@focus.MigrationUrl">Миграционен план</a>
+                    }
+                    else
+                    {
+                        <span class="btn btn-light aiops-disabled" title="Първо създайте тестов сайт">Миграционен план</span>
+                    }
+                }
+                @if (Model.CanManageDesign)
+                {
+                    @if (focus.CmsUrl is not null)
+                    {
+                        <a class="btn btn-light" href="@focus.CmsUrl">Преглед и редакция</a>
+                    }
+                    else
+                    {
+                        <span class="btn btn-light aiops-disabled" title="Първо създайте тестов сайт">Преглед и редакция</span>
+                    }
+                }
+            </div>
+        }
+    </section>
+
+    <aside class="aiops-assistant">
+        <div class="aiops-assistant-title"><span>✦</span><div><small>Контекстен анализ</small><h2>AI асистент</h2></div></div>
+        @if (focus is not null)
+        {
+            <div class="aiops-recommendation">
+                <span>Препоръка за @focus.Name</span>
+                <p>@focus.Recommendation</p>
+            </div>
+            <div class="aiops-quality-grid">
+                <div><strong>@focus.PageCount</strong><span>страници</span></div>
+                <div><strong>@focus.MediaCount</strong><span>файлове</span></div>
+                <div class="@(focus.MissingSeoCount > 0 ? "needs-work" : "")"><strong>@focus.MissingSeoCount</strong><span>SEO пропуска</span></div>
+                <div class="@(focus.MissingAltCount > 0 ? "needs-work" : "")"><strong>@focus.MissingAltCount</strong><span>липсващи ALT</span></div>
+            </div>
+            <div class="aiops-assistant-links">
+                <a href="@focus.BriefUrl">Преглед на целия бриф <b>→</b></a>
+                @if (Model.CanManageDesign && focus.EditorUrl is not null)
+                {
+                    <a href="@focus.EditorUrl">Отвори визуалния редактор <b>→</b></a>
+                }
+                else if (Model.CanManageDesign)
+                {
+                    <span class="aiops-assistant-disabled">Визуалният редактор чака тестов сайт</span>
+                }
+                @if (Model.CanManageInfrastructure) { <a asp-area="Admin" asp-controller="System" asp-action="Index">Провери мониторинга <b>→</b></a> }
+            </div>
+        }
+        else
+        {
+            <div class="aiops-empty"><strong>Няма проект за анализ</strong><span>Асистентът ще предложи действия при нова заявка.</span></div>
+        }
+    </aside>
+</div>
+
+<section class="aiops-projects">
+    <header class="aiops-panel-head">
+        <div><span>Портфолио в движение</span><h2>Активни проекти</h2></div>
+        <a asp-area="Admin" asp-controller="Websites" asp-action="Index">Всички сайтове →</a>
+    </header>
+    <div class="aiops-project-head"><span>Клиент</span><span>Етап</span><span>Напредък</span><span>Срок</span><span>Отговорник</span><span>Статус</span></div>
+    <div class="aiops-project-list">
+        @foreach (var project in Model.Projects)
+        {
+            <a class="aiops-project-row @(project.IsSelected ? "selected" : "")" asp-action="Index" asp-route-requestId="@project.RequestId">
+                <strong>@project.Client<small>REQ-@project.RequestId.ToString("0000")</small></strong>
+                <span class="aiops-stage-pill @project.StageClass">@project.Stage</span>
+                <span class="aiops-row-progress"><i><b style="width:@project.Progress%"></b></i><em>@project.Progress%</em></span>
+                <span>@project.Due</span>
+                <span>@project.Owner</span>
+                <span class="aiops-status">@project.Status <b>→</b></span>
+            </a>
+        }
+        @if (Model.Projects.Count == 0)
+        {
+            <div class="aiops-empty"><strong>Няма активни проекти</strong><span>След изпращане на заявка проектът ще се появи тук.</span></div>
+        }
+    </div>
+</section>

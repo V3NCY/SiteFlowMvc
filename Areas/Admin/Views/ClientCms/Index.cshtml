@@ -23,9 +23,10 @@
         <div class="card-head"><div><h3>Сайтове</h3><small>@Model.Clients.Count клиентски профила</small></div><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Websites">Всички</a></div>
         <div class="client-list">
         @foreach (var client in Model.Clients) {
-            <a class="client-row @(Model.SelectedClient?.Id == client.Id ? "active" : "")" asp-action="Index" asp-route-clientId="@client.Id">
+            var isReal = client.Websites.Any(x => x.ManagedProfile is not null);
+            <a class="client-row @(Model.SelectedClient?.Id == client.Id ? "active" : "") @(isReal ? "real-site-client" : "")" asp-action="Index" asp-route-clientId="@client.Id">
                 <span>@client.CompanyName.Substring(0, Math.Min(2, client.CompanyName.Length)).ToUpperInvariant()</span>
-                <div><strong>@client.CompanyName</strong><small>@client.ContactEmail</small></div>
+                <div><strong>@client.CompanyName</strong>@if (isReal) { <em class="real-site-badge">Реален сайт</em> }<small>@client.ContactEmail</small></div>
             </a>
         }
         </div>
@@ -37,8 +38,8 @@
     }
     else {
         <div class="card-head">
-            <div><h2>@Model.SelectedClient.CompanyName</h2><small>@(string.IsNullOrWhiteSpace(Model.Website.Domain) ? "няма домейн" : Model.Website.Domain) · @DisplayLabels.WebsiteStatusLabel(Model.Website.Status) · @(Model.Website.WebsiteTemplate?.Name ?? "шаблон по избор")</small></div>
-            <div class="actions"><a class="btn btn-primary btn-sm" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id">Визуален редактор</a><a class="btn btn-light btn-sm" href="/site/@Model.SelectedClient.Slug" target="_blank">Отвори сайта</a><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@Model.Website.Id" asp-route-device="desktop">Преглед</a></div>
+            <div><h2>@Model.SelectedClient.CompanyName @if (Model.Website.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }</h2><small>@(string.IsNullOrWhiteSpace(Model.Website.Domain) ? "няма домейн" : Model.Website.Domain) · @DisplayLabels.WebsiteStatusLabel(Model.Website.Status) · @(Model.Website.WebsiteTemplate?.Name ?? "шаблон по избор")</small></div>
+            <div class="actions"><a class="btn btn-primary btn-sm" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id">Визуален редактор</a><a class="btn btn-light btn-sm" href="@(Model.Website.ManagedProfile is not null && !string.IsNullOrWhiteSpace(Model.Website.Domain) ? $"https://{Model.Website.Domain}" : $"/site/{Model.SelectedClient.Slug}")" target="_blank" rel="noopener">Отвори сайта</a><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@Model.Website.Id" asp-route-device="desktop">Преглед</a></div>
         </div>
 
         <div class="stats compact-stats">
@@ -92,7 +93,7 @@
                     } else {
                         <div class="template-preview compact" style="--accent:@Model.Website.WebsiteTemplate.Accent"><div class="browser"><div class="browser-bar">● ● ●</div><div class="browser-hero"></div><div class="browser-grid"><i></i><i></i><i></i></div></div></div>
                         <p><strong>@Model.Website.WebsiteTemplate.Name</strong><br /><span class="muted-text">@Model.Website.WebsiteTemplate.Description</span></p>
-                        <div class="actions"><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Templates" asp-action="Preview" asp-route-id="@Model.Website.WebsiteTemplateId" target="_blank">Преглед на шаблона</a><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Templates" asp-action="Edit" asp-route-id="@Model.Website.WebsiteTemplateId" target="_blank">Редакция на шаблона</a></div>
+                        <div class="actions"><a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Templates" asp-action="Preview" asp-route-id="@Model.Website.WebsiteTemplateId" target="_blank">Преглед на шаблона</a><a class="btn btn-primary btn-sm" asp-area="Admin" asp-controller="Templates" asp-action="Studio" asp-route-id="@Model.Website.WebsiteTemplateId">Дизайн студио</a></div>
                     }
                 </div>
             </div>

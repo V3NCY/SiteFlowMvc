@@ -11,7 +11,7 @@ using SiteFlow.ViewModels;
 
 namespace SiteFlow.Areas.Admin.Controllers;
 
-[Area("Admin"), Authorize(Roles = "Admin,Staff")]
+[Area("Admin"), Authorize(Policy = TeamPolicies.ManageDesign)]
 public class ClientCmsController : Controller
 {
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".mp4", ".webm", ".mov", ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".zip" };
@@ -32,12 +32,15 @@ public class ClientCmsController : Controller
 
     public async Task<IActionResult> Index(int? clientId)
     {
-        var clients = await _db.ClientAccounts.OrderBy(x => x.CompanyName).ToListAsync();
+        var clients = await _db.ClientAccounts
+            .Where(x => x.Websites.Any(site => !site.IsArchived && !site.IsDeleted))
+            .Include(x => x.Websites.Where(site => !site.IsArchived && !site.IsDeleted)).ThenInclude(x => x.ManagedProfile)
+            .OrderBy(x => x.CompanyName).ToListAsync();
         var templates = await _db.WebsiteTemplates.Where(x => x.IsPublished).OrderBy(x => x.Name).ToListAsync();
         var selected = clientId.HasValue ? clients.FirstOrDefault(x => x.Id == clientId) : clients.FirstOrDefault();
         if (selected is null) return View(new ClientCmsAdminViewModel { Clients = clients, Templates = templates });
 
-        var website = await _db.Websites.Include(x => x.WebsiteTemplate).FirstOrDefaultAsync(x => x.ClientAccountId == selected.Id && !x.IsArchived);
+        var website = await _db.Websites.Include(x => x.WebsiteTemplate).Include(x => x.ManagedProfile).FirstOrDefaultAsync(x => x.ClientAccountId == selected.Id && !x.IsArchived && !x.IsDeleted);
         var model = new ClientCmsAdminViewModel { Clients = clients, Templates = templates, SelectedClient = selected, Website = website };
 
         model.Memberships = await _db.ClientMemberships.Include(x => x.User).Where(x => x.ClientAccountId == selected.Id).OrderBy(x => x.User.DisplayName).ToListAsync();

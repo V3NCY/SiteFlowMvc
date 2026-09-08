@@ -9,6 +9,8 @@
     var publicPageUrl = string.IsNullOrWhiteSpace(Model.Page.Slug)
         ? $"/site/{Model.Client.Slug}"
         : $"/site/{Model.Client.Slug}/{Model.Page.Slug}";
+    var cleanRealDomain = Model.Website.Domain.Replace("https://", "", StringComparison.OrdinalIgnoreCase).Replace("http://", "", StringComparison.OrdinalIgnoreCase).TrimEnd('/');
+    var realSiteUrl = string.IsNullOrWhiteSpace(cleanRealDomain) ? string.Empty : $"https://{cleanRealDomain}";
 }
 <!DOCTYPE html>
 <html lang="bg">
@@ -17,7 +19,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Визуален редактор — @Model.Page.Title</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <style>:root{--website-accent:@(Model.Website.WebsiteTemplate?.Accent ?? "#4f46e5");}</style>
+    <style>:root{--website-accent:@(Model.Website.WebsiteTemplate?.Accent ?? "#4f46e5");}@if (Model.IsSuperAdmin) { @Html.Raw(Model.Website.CustomCss) }</style>
 </head>
 <body class="visual-editor-shell @(Model.IsSuperAdmin ? "super-admin-editor" : "")">
     <form asp-area="@editorArea" asp-controller="Builder" asp-action="Save" method="post" enctype="multipart/form-data" id="builderForm">
@@ -26,7 +28,7 @@
         <input type="hidden" name="bodyHtml" id="builderHtml" />
         <header class="builder-topbar">
             <div>
-                <strong>@Model.Client.CompanyName @if (Model.IsSuperAdmin) { <span class="builder-super-badge">SUPER ADMIN</span> }</strong>
+                <strong>@Model.Client.CompanyName @if (Model.IsSuperAdmin) { <span class="builder-super-badge">SUPER ADMIN</span> } @if (Model.Website.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }</strong>
                 <select class="input builder-page-select" onchange="location.href='@editorUrl' + ('@editorUrl'.includes('?') ? '&' : '?') + 'pageId=' + this.value">
                     @foreach (var contentPage in Model.Pages)
                     {
@@ -38,6 +40,10 @@
             <div class="builder-top-actions">
                 <select class="input" name="status"><option value="Draft" selected="@(Model.Page.Status == ContentStatus.Draft ? "selected" : null)">Чернова</option><option value="Published" selected="@(Model.Page.Status == ContentStatus.Published ? "selected" : null)">Публикувана</option></select>
                 <a class="btn btn-light" href="@publicPageUrl" target="_blank">Преглед</a>
+                @if (Model.IsSuperAdmin && Model.Website.ManagedProfile is not null && !string.IsNullOrWhiteSpace(Model.Website.Domain))
+                {
+                    <a class="btn btn-light" href="@realSiteUrl" target="_blank" rel="noopener">Реален сайт ↗</a>
+                }
                 @if (Model.IsSuperAdmin)
                 {
                     <a class="btn btn-light" asp-area="Admin" asp-controller="Websites" asp-action="Dossier" asp-route-id="@Model.Website.Id">Досие</a>
@@ -111,6 +117,28 @@
                     </details>
                 </section>
             }
+            else
+            {
+                <section class="builder-bobi-panel">
+                    <span>Б</span>
+                    <div>
+                        <strong>Имате нужда от текст?</strong>
+                        <small>Боби може да подготви нова страница или новина като чернова.</small>
+                        <a asp-area="Client" asp-controller="Assistant" asp-action="Index" asp-route-type="Page" asp-route-topic="@Model.Page.Title" target="_blank">Отвори Боби</a>
+                    </div>
+                </section>
+                <details class="builder-client-seo">
+                    <summary>SEO и език на страницата</summary>
+                    <label>Заглавие в Google</label>
+                    <input class="input" name="metaTitle" value="@Model.Page.MetaTitle" maxlength="180" placeholder="@Model.Page.Title" />
+                    <small>Това е синьото заглавие, което хората виждат в Google.</small>
+                    <label>Описание в Google</label>
+                    <textarea class="input" name="metaDescription" rows="3" maxlength="320" placeholder="Кратко описание на страницата">@Model.Page.MetaDescription</textarea>
+                    <label>Език</label>
+                    <select class="input" name="language"><option value="bg" selected="@(Model.Page.Language != "en" ? "selected" : null)">Български</option><option value="en" selected="@(Model.Page.Language == "en" ? "selected" : null)">English</option></select>
+                    <label class="builder-check"><input type="checkbox" name="noIndex" value="true" checked="@Model.Page.NoIndex" /> Скрий тази страница от Google</label>
+                </details>
+            }
 
             <h3>Блокове</h3>
             <button type="button" class="builder-block-button" data-add-block="hero">Hero секция</button>
@@ -171,17 +199,35 @@
         </aside>
 
         <main class="builder-main">
-            <div class="builder-device-bar">
+            @if (Model.IsSuperAdmin)
+            {
+                <div class="site-code-mode-bar">
+                    <button type="button" class="active" data-site-editor-mode="visual">Визуално</button>
+                    <button type="button" data-site-editor-mode="html">HTML</button>
+                    <button type="button" data-site-editor-mode="css">CSS</button>
+                    <button type="button" data-site-editor-mode="javascript">JavaScript</button>
+                    <span>Пълен достъп за супер администратор</span>
+                </div>
+            }
+            <div class="site-editor-panel active" data-site-editor-panel="visual">
+                <div class="builder-device-bar">
                 <button type="button" class="active" data-builder-device="desktop">Десктоп</button>
                 <button type="button" data-builder-device="tablet">Таблет</button>
                 <button type="button" data-builder-device="mobile">Мобилен</button>
-            </div>
-            <div class="builder-stage desktop" id="builderStage">
-                <div class="builder-canvas" id="builderCanvas">
-                    @Html.Raw(Model.Page.BodyHtml)
                 </div>
-                <div class="builder-empty" id="builderEmpty">Добавете първия блок от панела вляво.</div>
+                <div class="builder-stage desktop" id="builderStage">
+                    <div class="builder-canvas" id="builderCanvas">
+                        @Html.Raw(Model.Page.BodyHtml)
+                    </div>
+                    <div class="builder-empty" id="builderEmpty">Добавете първия блок от панела вляво.</div>
+                </div>
             </div>
+            @if (Model.IsSuperAdmin)
+            {
+                <div class="site-editor-panel" data-site-editor-panel="html"><div class="site-code-head"><div><strong>HTML на страницата</strong><span>Пълен контрол върху структурата на избраната страница.</span></div><button type="button" class="btn btn-light btn-sm" data-apply-page-html>Приложи визуално</button></div><textarea class="site-code-editor" data-page-html-code spellcheck="false">@Model.Page.BodyHtml</textarea></div>
+                <div class="site-editor-panel" data-site-editor-panel="css"><div class="site-code-head"><div><strong>CSS на сайта</strong><span>Зарежда се върху всички страници на този клиентски сайт.</span></div></div><textarea class="site-code-editor" name="customCss" spellcheck="false">@Model.Website.CustomCss</textarea></div>
+                <div class="site-editor-panel" data-site-editor-panel="javascript"><div class="site-code-head"><div><strong>JavaScript на сайта</strong><span>Зарежда се върху всички страници на този клиентски сайт.</span></div></div><textarea class="site-code-editor" name="customJavaScript" spellcheck="false">@Model.Website.CustomJavaScript</textarea></div>
+            }
         </main>
     </form>
 

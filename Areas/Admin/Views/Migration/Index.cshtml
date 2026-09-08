@@ -16,7 +16,7 @@
 <div class="migration-hero">
     <div>
         <span class="migration-eyebrow">Център за миграция и публикуване</span>
-        <h1>@Model.Website.ClientAccount.CompanyName</h1>
+        <h1>@Model.Website.ClientAccount.CompanyName @if (Model.Website.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }</h1>
         <p>@Model.Website.Name · <strong>@Model.Plan!.Status</strong></p>
     </div>
     <div class="migration-hero-actions">
@@ -25,7 +25,7 @@
             <select id="websiteId" name="websiteId" onchange="this.form.submit()">
                 @foreach (var site in Model.Websites)
                 {
-                    <option value="@site.Id" selected="@(site.Id == Model.Website.Id ? "selected" : null)">@site.ClientAccount.CompanyName</option>
+                    <option value="@site.Id" selected="@(site.Id == Model.Website.Id ? "selected" : null)">@(site.ManagedProfile is not null ? "● РЕАЛЕН · " : "")@site.ClientAccount.CompanyName</option>
                 }
             </select>
         </form>
@@ -40,6 +40,15 @@
         var css = i < stageIndex || Model.Plan.Status == "Онлайн" ? "done" : i == stageIndex ? "current" : "future";
         <div class="migration-stage @css"><span>@(i < stageIndex || Model.Plan.Status == "Онлайн" ? "✓" : (i + 1).ToString())</span><strong>@stages[i]</strong></div>
     }
+</section>
+
+<section class="migration-fast-lane">
+    <div><span>01</span><strong>Стар сайт</strong><small>WordPress export или бъдещ API конектор</small></div>
+    <b>Delta Sync →</b>
+    <div><span>02</span><strong>Тестов сайт</strong><small>Дизайнът и данните живеят в една среда</small></div>
+    <b>Atomic launch →</b>
+    <div><span>03</span><strong>Реален домейн</strong><small>Архив, DNS/SSL адаптер и AI мониторинг</small></div>
+    <p><strong>Без второ копиране:</strong> при пускане се сменя адресът на същия готов сайт. Последен Delta Sync внася само промените от стария сайт.</p>
 </section>
 
 <div class="migration-kpis">
@@ -69,14 +78,14 @@
 
         <section class="migration-section import-section">
             <div class="migration-section-head">
-                <div><span class="section-number">02</span><h2>WordPress импорт</h2><p>Страници, публикации и медии от стандартен WXR/XML export.</p></div>
+                <div><span class="section-number">02</span><h2>WordPress Delta Sync</h2><p>Първият импорт прехвърля съдържанието, а следващите внасят само новото и промененото.</p></div>
                 @if (Model.Plan.LastImportAtUtc.HasValue) { <span class="migration-state success">Импортирано</span> }
             </div>
             <form asp-action="ImportWordPress" method="post" enctype="multipart/form-data" class="migration-dropzone">
                 <input type="hidden" name="websiteId" value="@Model.Website.Id" />
                 <input id="wpExport" type="file" name="exportFile" accept=".xml,text/xml,application/xml" required />
-                <label for="wpExport"><span>⇧</span><strong>Изберете WordPress export</strong><small>XML до 50 MB · съдържанието се добавя като безопасна чернова</small></label>
-                <button class="btn btn-primary">Стартирай импорт</button>
+                <label for="wpExport"><span>⇧</span><strong>Изберете WordPress export</strong><small>XML до 50 MB · разпознаване по източник и проверка за промени</small></label>
+                <button class="btn btn-primary">Синхронизирай промените</button>
             </form>
             @if (Model.Plan.LastImportAtUtc.HasValue)
             {

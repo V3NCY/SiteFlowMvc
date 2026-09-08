@@ -1,0 +1,108 @@
+@model HandoffCenterViewModel
+@{ ViewData["Title"] = "Предаване на работа"; }
+
+<section class="handoff-hero">
+    <div>
+        <span>Координация между екипите</span>
+        <h1>Предаване на работа</h1>
+        <p>Всеки вижда какво е предадено, кой го обработва и какво чака. При отсъствие друг колега може да поеме веднага.</p>
+    </div>
+    <div class="handoff-stats">
+        <div><strong>@Model.PendingCount</strong><span>чакат приемане</span></div>
+        <div><strong>@Model.MineCount</strong><span>при мен</span></div>
+        <div class="@(Model.OverdueCount > 0 ? "danger" : "")"><strong>@Model.OverdueCount</strong><span>просрочени</span></div>
+    </div>
+</section>
+
+<section class="ops-radar">
+    <div class="ops-radar-head"><div><span>SiteFlow Pulse</span><h2>Оперативен радар</h2></div><small>Следващи важни действия според срок, статус и блокиране</small></div>
+    <div class="ops-radar-grid">
+        @if (Model.Radar.Count == 0)
+        {
+            <div class="radar-clear"><b>Готово</b><span>Няма блокирани или просрочени предавания.</span></div>
+        }
+        @foreach (var item in Model.Radar)
+        {
+            <a class="radar-item @item.Level" href="@item.Url"><i></i><div><strong>@item.Title</strong><span>@item.Detail</span></div><b>→</b></a>
+        }
+    </div>
+</section>
+
+<nav class="handoff-filters" aria-label="Филтри за предавания">
+    <a class="@(Model.Filter == "active" ? "active" : "")" asp-action="Index" asp-route-filter="active">Всички активни</a>
+    <a class="@(Model.Filter == "mine" ? "active" : "")" asp-action="Index" asp-route-filter="mine">При мен</a>
+    <a class="@(Model.Filter == "sent" ? "active" : "")" asp-action="Index" asp-route-filter="sent">Изпратени от мен</a>
+    <a class="@(Model.Filter == "completed" ? "active" : "")" asp-action="Index" asp-route-filter="completed">Завършени</a>
+</nav>
+
+<div class="handoff-layout">
+    <section class="handoff-list-panel">
+        <div class="section-heading"><div><h2>Работен поток</h2><p>@Model.Handoffs.Count видими предавания</p></div></div>
+        @if (Model.Handoffs.Count == 0)
+        {
+            <div class="handoff-empty"><strong>Няма предавания в този изглед</strong><span>Създайте първото от формата вдясно.</span></div>
+        }
+        @foreach (var handoff in Model.Handoffs)
+        {
+            var isMine = handoff.ToUserId == Model.CurrentUserId;
+            var overdue = handoff.DueAtUtc.HasValue && handoff.DueAtUtc < DateTime.UtcNow && handoff.Status != HandoffStatus.Completed;
+            <article class="handoff-row status-@handoff.Status.ToString().ToLowerInvariant() @(overdue ? "overdue" : "")">
+                <div class="handoff-status-mark"><span>@StatusShort(handoff.Status)</span></div>
+                <div class="handoff-main">
+                    <div class="handoff-meta">
+                        <span>@(handoff.WebsiteRequest is null ? "ВЪТРЕШНО" : $"REQ-{handoff.WebsiteRequest.Id:0000}")</span>
+                        <span class="priority @handoff.Priority.ToString().ToLowerInvariant()">@DisplayLabels.WorkPriorityLabel(handoff.Priority)</span>
+                        @if (overdue) { <span class="late">ПРОСРОЧЕНО</span> }
+                    </div>
+                    <h3>@handoff.Title</h3>
+                    @if (!string.IsNullOrWhiteSpace(handoff.Instructions)) { <p>@handoff.Instructions</p> }
+                    <div class="handoff-route">
+                        <div><small>От</small><strong>@handoff.FromUser.DisplayName</strong><span>@TeamRoles.Label(handoff.FromRole)</span></div>
+                        <b>→</b>
+                        <div><small>Към</small><strong>@handoff.ToUser.DisplayName</strong><span>@TeamRoles.Label(handoff.ToRole)</span></div>
+                        <div><small>Срок</small><strong>@(handoff.DueAtUtc?.ToLocalTime().ToString("dd.MM, HH:mm") ?? "без срок")</strong><span>@StatusLabel(handoff.Status)</span></div>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(handoff.ResponseNote)) { <div class="handoff-response"><b>Бележка:</b> @handoff.ResponseNote</div> }
+                </div>
+                @if (handoff.Status != HandoffStatus.Completed)
+                {
+                    <div class="handoff-actions">
+                        @if (isMine && handoff.Status is HandoffStatus.Pending or HandoffStatus.Returned)
+                        {
+                            <form asp-action="Accept" method="post"><input type="hidden" name="id" value="@handoff.Id" /><button class="btn btn-primary btn-sm">Приеми</button></form>
+                        }
+                        @if (isMine && handoff.Status == HandoffStatus.Accepted)
+                        {
+                            <form asp-action="Complete" method="post"><input type="hidden" name="id" value="@handoff.Id" /><input class="input" name="responseNote" placeholder="Резултат (по желание)" /><button class="btn btn-primary btn-sm">Завърши</button></form>
+                            <details><summary>Върни с бележка</summary><form asp-action="Return" method="post"><input type="hidden" name="id" value="@handoff.Id" /><textarea class="input" name="responseNote" required rows="2" placeholder="Какво липсва или трябва да се коригира?"></textarea><button class="btn btn-light btn-sm">Върни</button></form></details>
+                        }
+                        @if (!isMine)
+                        {
+                            <form asp-action="TakeOver" method="post"><input type="hidden" name="id" value="@handoff.Id" /><button class="btn btn-light btn-sm">Поеми при отсъствие</button></form>
+                        }
+                        @if (handoff.WebsiteRequestId.HasValue) { <a class="btn btn-light btn-sm" asp-controller="Requests" asp-action="Details" asp-route-id="@handoff.WebsiteRequestId">Заявка</a> }
+                    </div>
+                }
+            </article>
+        }
+    </section>
+
+    <aside class="handoff-compose">
+        <div class="compose-title"><span>Ново предаване</span><h2>Към следващия човек</h2><p>Опишете готовото и точния следващ резултат.</p></div>
+        <form asp-action="Create" method="post" class="form-stack">
+            <label>Заявка / обект</label>
+            <select class="input" name="websiteRequestId"><option value="">Вътрешна работа</option>@foreach (var request in Model.Requests) { <option value="@request.Id" selected="@(Model.SelectedRequestId == request.Id ? "selected" : null)">REQ-@request.Id.ToString("0000") · @request.CompanyName</option> }</select>
+            <label>Предавам на</label>
+            <select class="input" name="toUserId" required><option value="">Изберете човек</option>@foreach (var person in Model.Staff.Where(x => x.Id != Model.CurrentUserId)) { var role = Model.RoleByUserId.GetValueOrDefault(person.Id, "Staff"); <option value="@person.Id">@person.DisplayName · @TeamRoles.Label(role)</option> }</select>
+            <label>Какво предавам</label><input class="input" name="title" required maxlength="220" placeholder="Напр. Тестовият домейн е готов" />
+            <label>Какво трябва да се направи</label><textarea class="input" name="instructions" rows="4" maxlength="2000" placeholder="Конкретен резултат, важни линкове и условия за завършване"></textarea>
+            <div class="form-grid"><div><label>Приоритет</label><select class="input" name="priority">@foreach (var p in Enum.GetValues<WorkPriority>()) { <option value="@p" selected="@(p == WorkPriority.Normal ? "selected" : null)">@DisplayLabels.WorkPriorityLabel(p)</option> }</select></div><div><label>Срок</label><input class="input" type="datetime-local" name="dueAt" /></div></div>
+            <button class="btn btn-primary" type="submit">Предай и създай задача</button>
+        </form>
+    </aside>
+</div>
+
+@functions {
+    static string StatusShort(HandoffStatus status) => status switch { HandoffStatus.Pending => "ЧАКА", HandoffStatus.Accepted => "РАБОТА", HandoffStatus.Returned => "ВЪРНАТО", _ => "ГОТОВО" };
+    static string StatusLabel(HandoffStatus status) => status switch { HandoffStatus.Pending => "Чака приемане", HandoffStatus.Accepted => "В работа", HandoffStatus.Returned => "Върнато", _ => "Завършено" };
+}

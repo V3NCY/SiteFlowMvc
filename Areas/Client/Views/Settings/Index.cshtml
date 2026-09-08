@@ -2,6 +2,33 @@
 @{
     ViewData["Title"] = "Настройки";
     var canManage = ViewBag.CanManage as bool? ?? true;
+    var hasEnglish = ViewBag.HasEnglish as bool? ?? false;
 }
-<div class="hero"><div><h1>Настройки на сайта</h1><p>Клиентските настройки са ограничени до безопасните части на портала.</p></div></div>
-<section class="card narrow"><form asp-action="Index" method="post" class="form-stack"><input type="hidden" name="id" value="@Model.Id" /><label>Домейн</label><input class="input" value="@Model.Domain" disabled /><label>Език по подразбиране</label><select class="input" asp-for="DefaultLanguage" disabled="@(!canManage ? "disabled" : null)"><option value="bg">Български</option><option value="en">Английски</option></select><div class="notice">Сървър, DNS, SSL, код на шаблона, плъгини и мониторинг се управляват от SiteFlow администраторите.</div>@if (canManage) { <button class="btn btn-primary">Запази настройките</button> } else { <div class="notice">Само клиентски админ може да променя настройките.</div> }</form></section>
+<div class="hero"><div><h1>Настройки на сайта</h1><p>Домейн, основен език и езикови версии на съдържанието.</p></div></div>
+<div class="settings-language-layout">
+    <section class="card">
+        <h3>Основни настройки</h3>
+        <form asp-action="Index" method="post" class="form-stack">
+            <input type="hidden" name="id" value="@Model.Id" />
+            <label>Домейн</label><input class="input" value="@Model.Domain" disabled />
+            <label>Език по подразбиране</label>
+            <select class="input" asp-for="DefaultLanguage" disabled="@(!canManage ? "disabled" : null)"><option value="bg">Български</option><option value="en">English</option></select>
+            <div class="notice">Това определя коя езикова версия се отваря първо.</div>
+            @if (canManage) { <button class="btn btn-primary">Запази настройките</button> }
+        </form>
+    </section>
+    <section class="card language-version-card">
+        <div class="language-version-head"><div><span>Езикови версии</span><h3>Български и английски</h3></div><strong class="@(hasEnglish ? "active" : "")">@(hasEnglish ? "BG + EN" : "Само BG")</strong></div>
+        <div class="language-version-row active"><span>BG</span><div><strong>Българска версия</strong><small>Основното съдържание на сайта</small></div><b>Активна</b></div>
+        <div class="language-version-row @(hasEnglish ? "active" : "")"><span>EN</span><div><strong>English version</strong><small>@(hasEnglish ? "Английските страници са достъпни за редакция" : "Ще се създадат безопасни чернови за превод")</small></div><b>@(hasEnglish ? "Създадена" : "Неактивна")</b></div>
+        @if (canManage && !hasEnglish)
+        {
+            <form asp-action="CreateEnglishVersion" method="post" onsubmit="return confirm('Да създадем ли английски копия на страниците като чернови?')"><input type="hidden" name="id" value="@Model.Id" /><button class="btn btn-primary">Създай английска версия</button></form>
+        }
+        else if (hasEnglish)
+        {
+            <a class="btn btn-light" asp-area="Client" asp-controller="Pages" asp-action="Index">Редактирай английските страници</a>
+        }
+    </section>
+</div>
+<div class="notice top-gap">Сървър, DNS, SSL, код на шаблона, плъгини и мониторинг се управляват от SiteFlow администраторите.</div>

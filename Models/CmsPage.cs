@@ -18,6 +18,8 @@ public class CmsPage
     public int? ParentPageId { get; set; }
     public bool ShowInMenu { get; set; } = true;
     [MaxLength(10)] public string Language { get; set; } = "bg";
+    [MaxLength(220)] public string MigrationSourceKey { get; set; } = string.Empty;
+    [MaxLength(64)] public string MigrationSourceHash { get; set; } = string.Empty;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
     public string? UpdatedByUserId { get; set; }
 }

@@ -20,6 +20,8 @@ public class Website
     [MaxLength(10)] public string DefaultLanguage { get; set; } = "bg";
     [MaxLength(30)] public string ClientEditingMode { get; set; } = "Safe";
     public bool MaintenanceMode { get; set; }
+    public string CustomCss { get; set; } = string.Empty;
+    public string CustomJavaScript { get; set; } = string.Empty;
     public bool IsArchived { get; set; }
     public bool IsDeleted { get; set; }
     public DateTime? ArchivedAtUtc { get; set; }
@@ -31,4 +33,5 @@ public class Website
     public ICollection<CmsPage> Pages { get; set; } = new List<CmsPage>();
     public ICollection<MediaAsset> MediaAssets { get; set; } = new List<MediaAsset>();
     public ICollection<MonitoringIncident> Incidents { get; set; } = new List<MonitoringIncident>();
+    public ManagedSiteProfile? ManagedProfile { get; set; }
 }

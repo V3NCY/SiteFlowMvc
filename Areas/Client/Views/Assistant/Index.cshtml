@@ -1,0 +1,121 @@
+@model ClientAssistantViewModel
+@{
+    ViewData["Title"] = "Боби помощник";
+}
+
+<section class="client-page-intro assistant-intro">
+    <div>
+        <span class="section-eyebrow">Помощник за съдържание</span>
+        <h1>Кажете какво искате да публикувате</h1>
+        <p>Боби ще подготви структурирана българска чернова. Вие запазвате пълния контрол и я преглеждате преди публикуване.</p>
+    </div>
+    <div class="assistant-badge"><span>Б</span><div><strong>Боби AI</strong><small>@(Model.AiConfigured ? $"Свързан с {Model.AiModel}" : "AI връзката не е настроена")</small></div></div>
+</section>
+
+<div class="assistant-layout">
+    <section class="panel assistant-compose">
+        <div class="panel-heading"><div><span class="section-eyebrow">Стъпка 1</span><h2>Кратък бриф</h2></div></div>
+        <form asp-action="Generate" method="post">
+            <div class="form-group">
+                <label asp-for="Type">Какво създаваме?</label>
+                <div class="assistant-type-switch">
+                    <label><input asp-for="Type" type="radio" value="News" /><span>Новина</span></label>
+                    <label><input asp-for="Type" type="radio" value="Event" /><span>Събитие</span></label>
+                    <label><input asp-for="Type" type="radio" value="Page" /><span>Страница</span></label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label asp-for="Topic">Тема</label>
+                <input asp-for="Topic" class="form-control" placeholder="Например: Ден на отворените врати на 15 септември" />
+                <span asp-validation-for="Topic" class="field-validation-error"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="InstitutionType">Вид институция</label>
+                <select asp-for="InstitutionType" class="form-control">
+                    <option>Училище</option>
+                    <option>Детска градина</option>
+                    <option>Университет или висше училище</option>
+                    <option>Читалище или културна институция</option>
+                    <option>Друга институция</option>
+                </select>
+            </div>
+            <div class="assistant-two-fields">
+                <div class="form-group">
+                    <label asp-for="Audience">За кого е?</label>
+                    <select asp-for="Audience" class="form-control">
+                        <option>Родители и посетители</option>
+                        <option>Ученици и родители</option>
+                        <option>Учители и служители</option>
+                        <option>Всички посетители</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label asp-for="Tone">Как да звучи?</label>
+                    <select asp-for="Tone" class="form-control">
+                        <option>Ясен и официален</option>
+                        <option>Топъл и приятелски</option>
+                        <option>Кратък и директен</option>
+                    </select>
+                </div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.AiError))
+            {
+                <div class="assistant-ai-error"><strong>AI връзката не отговори</strong><span>@Model.AiError</span></div>
+            }
+            <button class="btn btn-primary" type="submit" @(!Model.CanEdit || !Model.AiConfigured ? "disabled" : null)>Генерирай 3 AI варианта</button>
+        </form>
+    </section>
+
+    <section class="panel assistant-result @(Model.HasDraft ? "ready" : "")">
+        <div class="panel-heading">
+            <div><span class="section-eyebrow">Стъпка 2</span><h2>Изберете AI вариант</h2></div>
+            @if (Model.HasDraft) { <span class="status-pill success">@Model.Variants.Count предложения</span> }
+        </div>
+        @if (!Model.HasDraft)
+        {
+            <div class="assistant-empty">
+                <span>Б</span>
+                <strong>Тук ще се появят три различни предложения</strong>
+                <p>Боби използва AI, а нищо не се публикува автоматично.</p>
+            </div>
+        }
+        else
+        {
+            <div class="assistant-variants">
+                @for (var index = 0; index < Model.Variants.Count; index++)
+                {
+                    var variant = Model.Variants[index];
+                    <article class="assistant-variant-card">
+                        <header><span>Вариант @(index + 1)</span><strong>@variant.Label</strong></header>
+                        <form asp-action="CreateDraft" method="post" class="assistant-save" data-ai-draft-form>
+                            <input type="hidden" name="Type" value="@Model.Type" />
+                            <div class="assistant-preview">
+                                <label>Заглавие</label>
+                                <input class="form-control" name="Title" value="@variant.Title" maxlength="180" />
+                                <label>Кратко описание</label>
+                                <textarea class="form-control" name="Summary" rows="2" maxlength="500">@variant.Summary</textarea>
+                                <label>Съдържание</label>
+                                <div class="assistant-body-editor" contenteditable="true" data-ai-body>@Html.Raw(variant.BodyHtml)</div>
+                                <input type="hidden" name="BodyHtml" data-ai-body-input />
+                            </div>
+                            <button class="btn btn-primary" type="submit">Избери и запази като чернова</button>
+                            <span>Можете първо да редактирате всяко поле.</span>
+                        </form>
+                    </article>
+                }
+            </div>
+        }
+    </section>
+</div>
+@section Scripts {
+    @if (Model.HasDraft)
+    {
+        <script>
+            document.querySelectorAll('[data-ai-draft-form]').forEach(form => {
+                form.addEventListener('submit', () => {
+                    form.querySelector('[data-ai-body-input]').value = form.querySelector('[data-ai-body]').innerHTML;
+                });
+            });
+        </script>
+    }
+}

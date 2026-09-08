@@ -25,6 +25,11 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<MigrationRedirect> MigrationRedirects => Set<MigrationRedirect>();
     public DbSet<LaunchChecklistItem> LaunchChecklistItems => Set<LaunchChecklistItem>();
     public DbSet<PortalContentItem> PortalContentItems => Set<PortalContentItem>();
+    public DbSet<TeamHandoff> TeamHandoffs => Set<TeamHandoff>();
+    public DbSet<SavedAdminSearch> SavedAdminSearches => Set<SavedAdminSearch>();
+    public DbSet<ManagedSiteProfile> ManagedSiteProfiles => Set<ManagedSiteProfile>();
+    public DbSet<PaymentRecord> PaymentRecords => Set<PaymentRecord>();
+    public DbSet<TemplateDesignRevision> TemplateDesignRevisions => Set<TemplateDesignRevision>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -33,12 +38,27 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<WebsiteTemplate>().HasIndex(x => x.Slug).IsUnique();
         builder.Entity<ClientMembership>().HasIndex(x => new { x.ClientAccountId, x.UserId }).IsUnique();
         builder.Entity<CmsPage>().HasIndex(x => new { x.WebsiteId, x.Slug }).IsUnique();
+        builder.Entity<CmsPage>().HasIndex(x => new { x.WebsiteId, x.MigrationSourceKey });
         builder.Entity<CmsPageRevision>().HasIndex(x => new { x.CmsPageId, x.CreatedAtUtc });
         builder.Entity<CmsAuditEntry>().HasIndex(x => new { x.WebsiteId, x.CreatedAtUtc });
         builder.Entity<WebsiteMigrationPlan>().HasIndex(x => x.WebsiteId).IsUnique();
         builder.Entity<MigrationRedirect>().HasIndex(x => new { x.WebsiteId, x.SourcePath }).IsUnique();
         builder.Entity<LaunchChecklistItem>().HasIndex(x => new { x.WebsiteId, x.Key }).IsUnique();
         builder.Entity<PortalContentItem>().HasIndex(x => new { x.WebsiteId, x.Type, x.Slug }).IsUnique();
+        builder.Entity<TeamHandoff>().HasIndex(x => new { x.ToUserId, x.Status, x.DueAtUtc });
+        builder.Entity<TeamHandoff>().HasIndex(x => new { x.WebsiteRequestId, x.Status });
+        builder.Entity<TeamOrder>().HasQueryFilter(x => !x.IsArchived && !x.IsDeleted);
+        builder.Entity<SavedAdminSearch>().HasIndex(x => new { x.UserId, x.Name }).IsUnique();
+        builder.Entity<ManagedSiteProfile>().HasIndex(x => x.WebsiteId).IsUnique();
+        builder.Entity<ManagedSiteProfile>().HasIndex(x => x.SourceNumber).IsUnique();
+        builder.Entity<ManagedSiteProfile>()
+            .HasOne(x => x.Website)
+            .WithOne(x => x.ManagedProfile)
+            .HasForeignKey<ManagedSiteProfile>(x => x.WebsiteId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<PaymentRecord>().HasIndex(x => new { x.ManagedSiteProfileId, x.PaidThroughDate });
+        builder.Entity<TemplateDesignRevision>().HasIndex(x => new { x.WebsiteTemplateId, x.CreatedAtUtc });
+        builder.Entity<PaymentRecord>().Property(x => x.Amount).HasPrecision(12, 2);
         builder.Entity<Website>().Property(x => x.UptimePercent).HasPrecision(5, 2);
     }
 }

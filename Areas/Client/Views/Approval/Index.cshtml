@@ -1,0 +1,36 @@
+@model ClientApprovalViewModel
+@{
+    ViewData["Title"] = "Одобрение на сайта";
+}
+
+<section class="approval-hero">
+    <div><span>ФИНАЛЕН ПРЕГЛЕД</span><h1>Одобрение и корекции</h1><p>Прегледайте текущия сайт и изпратете точна бележка към екипа.</p></div>
+    <a class="btn btn-light" href="@Model.PreviewUrl" target="_blank">Отвори сайта ↗</a>
+</section>
+
+<div class="approval-layout">
+    <main class="approval-preview">
+        <div class="approval-browser"><i></i><i></i><i></i><strong>@Model.Website.Domain</strong><a href="@Model.PreviewUrl" target="_blank">Нов прозорец ↗</a></div>
+        <iframe src="@Model.PreviewUrl" title="Преглед на сайта"></iframe>
+    </main>
+    <aside class="approval-compose">
+        <div><span>ВАШЕТО РЕШЕНИЕ</span><h2>Какво да направи екипът?</h2></div>
+        <form asp-action="Submit" method="post">
+            <input type="hidden" name="kind" value="change" />
+            <label><span>Страница или секция</span><input name="page" placeholder="Напр. Начало, Галерия, Контакти" /></label>
+            <label><span>Желана корекция</span><textarea name="message" rows="6" placeholder="Напр. Сменете снимката в началото и направете заглавието по-голямо."></textarea></label>
+            <button class="btn btn-primary">Изпрати корекция</button>
+        </form>
+        <div class="approval-divider"><span>или</span></div>
+        <form asp-action="Submit" method="post" class="approval-final"><input type="hidden" name="kind" value="approve" /><button class="btn">Одобрявам текущата версия</button><small>Екипът ще направи финална техническа проверка преди публикуване.</small></form>
+    </aside>
+</div>
+
+<section class="approval-history">
+    <div><span>ИСТОРИЯ</span><h2>Изпратени решения</h2></div>
+    @foreach (var item in Model.Feedback)
+    {
+        <article><span class="@(item.Status == "Approved" ? "approved" : item.Status == "Resolved" ? "resolved" : "open")">@(item.Status == "Approved" ? "ОДОБРЕНО" : item.Status == "Resolved" ? "ИЗПЪЛНЕНО" : "ИЗПРАТЕНО")</span><strong>@SiteFlow.Areas.Admin.Controllers.ProjectControlController.FeedbackMessage(item)</strong><small>@item.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy, HH:mm")</small></article>
+    }
+    @if (!Model.Feedback.Any()) { <div class="empty">Все още няма изпратени решения.</div> }
+</section>

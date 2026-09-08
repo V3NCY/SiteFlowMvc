@@ -1,17 +1,147 @@
 @model SystemViewModel
 @{
-    ViewData["Title"] = "System";
+    ViewData["Title"] = "Система";
     var staff = ViewBag.Staff as IList<ApplicationUser> ?? new List<ApplicationUser>();
+    var currentUserId = ViewBag.CurrentUserId as string;
 }
-<div class="hero"><div><h1>AI monitoring & incidents</h1><p>Track website health, human ownership and probable causes from one place.</p></div><form asp-action="RunScan" method="post"><button class="btn btn-primary">↻ Run full scan</button></form></div>
-<div class="stats"><article class="stat"><span>🟢</span><strong>@Model.Healthy</strong><small>Healthy / ready</small></article><article class="stat"><span>🟠</span><strong>@Model.Warning</strong><small>Warning</small></article><article class="stat"><span>🔴</span><strong>@Model.Critical</strong><small>Critical</small></article><article class="stat"><span>🌐</span><strong>@Model.Total</strong><small>Monitored websites</small></article></div>
-<div class="grid monitoring">
-    <section class="card"><div class="card-head"><div><h3>Open incidents</h3><small>Evidence first; AI diagnosis is a replaceable analysis layer</small></div></div><div class="incident-list">
-    @foreach (var incident in Model.Incidents) {
-        <article class="incident"><div class="incident-icon @incident.Severity.ToString().ToLowerInvariant()">!</div><div class="incident-main"><div class="card-head"><div><h3>@incident.Title</h3><small>@incident.Website.ClientAccount.CompanyName · @incident.Website.Domain · @incident.DetectedAtUtc.ToLocalTime().ToString("g")</small></div><span class="pill @incident.Severity.ToString().ToLowerInvariant()">@incident.Severity</span></div><p>@incident.Description</p><div class="ai-box"><strong>✦ AI diagnosis</strong><p>@incident.AiDiagnosis</p></div>
-            <form asp-action="UpdateIncident" method="post" class="inline-form"><input type="hidden" name="id" value="@incident.Id" /><select class="input" name="status">@foreach (var s in Enum.GetValues<IncidentStatus>()) { <option value="@s" selected="@(incident.Status == s ? "selected" : null)">@s</option> }</select><select class="input" name="assignedToUserId"><option value="">Unassigned</option>@foreach (var person in staff) { <option value="@person.Id" selected="@(incident.AssignedToUserId == person.Id ? "selected" : null)">@person.DisplayName</option> }</select><button class="btn btn-light">Update</button></form>
-        </div></article>
-    }
-    </div></section>
-    <section class="card"><h3>Website health</h3><div class="site-health-list">@foreach (var site in Model.Websites) { <div class="site-health"><span class="status-orb @site.Status.ToString().ToLowerInvariant()"></span><div><strong>@site.Domain</strong><p>@site.ClientAccount.CompanyName · @(site.LastResponseMs.HasValue ? $"{site.LastResponseMs} ms" : "No response")</p></div><span class="pill">@site.Status</span></div> }</div></section>
+
+<div class="hero system-hero">
+    <div><h1>AI мониторинг и системни сигнали</h1><p>Всеки сигнал показва причината, препоръчания екип, текущия отговорник и следващото действие.</p></div>
+    <form asp-action="RunScan" method="post"><button class="btn btn-primary">Стартирай пълна проверка</button></form>
 </div>
+
+<div class="stats system-stats">
+    <article class="stat system-stat healthy"><span class="system-stat-mark"></span><strong>@Model.Healthy</strong><small>Работят нормално</small></article>
+    <article class="stat system-stat warning"><span class="system-stat-mark"></span><strong>@Model.Warning</strong><small>Нуждаят се от внимание</small></article>
+    <article class="stat system-stat critical"><span class="system-stat-mark"></span><strong>@Model.Critical</strong><small>Критични сайтове</small></article>
+    <article class="stat system-stat total"><span class="system-stat-mark"></span><strong>@Model.Total</strong><small>Наблюдавани сайтове</small></article>
+</div>
+
+<div class="grid monitoring system-monitoring-grid">
+    <section class="card system-incidents-panel">
+        <div class="card-head"><div><h3>Активни системни сигнали</h3><small>@Model.Incidents.Count сигнала чакат проверка или решение</small></div></div>
+        <div class="incident-list system-incident-list">
+        @foreach (var incident in Model.Incidents)
+        {
+            var severityClass = incident.Severity.ToString().ToLowerInvariant();
+            var isMine = incident.AssignedToUserId == currentUserId;
+            <article class="system-incident @severityClass">
+                <div class="system-incident-heading">
+                    <span class="incident-icon @severityClass">!</span>
+                    <div>
+                        <div class="system-incident-badges"><span class="pill @severityClass">@SeverityLabel(incident.Severity)</span><span class="pill status">@StatusLabel(incident.Status)</span></div>
+                        <h3>@IncidentTitle(incident)</h3>
+                        <p>@incident.Website.Domain · засечен на @incident.DetectedAtUtc.ToLocalTime().ToString("dd.MM.yyyy, HH:mm")</p>
+                    </div>
+                </div>
+
+                <div class="system-incident-facts">
+                    <div><span>Клиент</span><strong>@incident.Website.ClientAccount.CompanyName</strong></div>
+                    <div><span>Какво се проверява</span><strong>@CategoryLabel(incident.Category)</strong></div>
+                    <div><span>Отговорник</span><strong class="@(incident.AssignedToUser is null ? "unassigned" : "")">@(incident.AssignedToUser?.DisplayName ?? "Все още не е поет")</strong></div>
+                    <div><span>Препоръчан екип</span><strong>@SuggestedTeam(incident)</strong></div>
+                </div>
+
+                <div class="system-diagnosis-grid">
+                    <div class="system-problem-box"><span>Какво означава сигналът</span><p>@ProblemSummary(incident)</p></div>
+                    <div class="system-recommendation"><span>Препоръка от AI мониторинга</span><p>@Recommendation(incident)</p></div>
+                </div>
+
+                <div class="incident-progress" aria-label="Етап на обработка">
+                    <div class="done"><i></i><span>Засечен</span></div>
+                    <div class="@(incident.Status is IncidentStatus.Investigating or IncidentStatus.Resolved ? "done" : "current")"><i></i><span>Поет и проверяван</span></div>
+                    <div class="@(incident.Status == IncidentStatus.Resolved ? "done" : "")"><i></i><span>Решен и потвърден</span></div>
+                </div>
+
+                <div class="system-incident-workspace">
+                    <form asp-action="UpdateIncident" method="post" class="incident-update-form">
+                        <input type="hidden" name="id" value="@incident.Id" />
+                        <div><label>Статус</label><select class="input" name="status">@foreach (var status in Enum.GetValues<IncidentStatus>()) { <option value="@status" selected="@(incident.Status == status ? "selected" : null)">@StatusLabel(status)</option> }</select></div>
+                        <div><label>Кой го поема</label><select class="input" name="assignedToUserId"><option value="">Не е възложен</option>@foreach (var person in staff) { <option value="@person.Id" selected="@(incident.AssignedToUserId == person.Id ? "selected" : null)">@person.DisplayName · @person.JobTitle</option> }</select></div>
+                        <div class="incident-notes"><label>Вътрешна бележка</label><input class="input" name="internalNotes" value="@incident.InternalNotes" placeholder="Какво е проверено и какво остава?" /></div>
+                        <button class="btn btn-primary">Запази</button>
+                    </form>
+                    @if (!isMine)
+                    {
+                        <form asp-action="TakeIncident" method="post"><input type="hidden" name="id" value="@incident.Id" /><button class="btn btn-light">Поеми аз</button></form>
+                    }
+                    else
+                    {
+                        <span class="mine-badge">Този сигнал е при вас</span>
+                    }
+                </div>
+            </article>
+        }
+        @if (!Model.Incidents.Any()) { <div class="empty">Няма активни системни сигнали.</div> }
+        </div>
+    </section>
+
+    <aside class="card system-health-panel">
+        <div class="card-head"><div><h3>Състояние на сайтовете</h3><small>Последни резултати от мониторинга</small></div></div>
+        <div class="site-health-list">
+        @foreach (var site in Model.Websites)
+        {
+            var activeSignals = Model.Incidents.Count(x => x.WebsiteId == site.Id);
+            <a class="site-health system-site-health @(site.ManagedProfile is not null ? "real-site-health" : "")" asp-area="Admin" asp-controller="Websites" asp-action="Dossier" asp-route-id="@site.Id">
+                <span class="status-orb @site.Status.ToString().ToLowerInvariant()"></span>
+                <div><strong>@site.Domain</strong>@if (site.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }<p>@site.ClientAccount.CompanyName · @(site.LastResponseMs.HasValue ? $"{site.LastResponseMs} ms" : "няма отговор")</p><small>@(site.LastScanAtUtc.HasValue ? $"Проверен {site.LastScanAtUtc.Value.ToLocalTime():dd.MM, HH:mm}" : "Все още не е проверяван")</small></div>
+                <div class="site-health-state"><span class="pill">@DisplayLabels.WebsiteStatusLabel(site.Status)</span>@if (activeSignals > 0) { <small>@activeSignals активни</small> }</div>
+            </a>
+        }
+        </div>
+    </aside>
+</div>
+
+@functions {
+    private static string StatusLabel(IncidentStatus status) => status switch
+    {
+        IncidentStatus.Open => "Нов сигнал",
+        IncidentStatus.Investigating => "В проверка",
+        IncidentStatus.Resolved => "Решен",
+        IncidentStatus.Ignored => "Не е проблем",
+        _ => status.ToString()
+    };
+
+    private static string SeverityLabel(IncidentSeverity severity) => severity switch
+    {
+        IncidentSeverity.Critical => "Критичен",
+        IncidentSeverity.Warning => "Внимание",
+        _ => "Информация"
+    };
+
+    private static string IncidentTitle(MonitoringIncident incident) =>
+        incident.Title.Contains("health check failed", StringComparison.OrdinalIgnoreCase)
+            ? $"Сайтът {incident.Website.Domain} не отговаря"
+            : incident.Title;
+
+    private static string CategoryLabel(string category) => category.Contains("HTTP", StringComparison.OrdinalIgnoreCase)
+        ? "Достъпност през интернет"
+        : category;
+
+    private static string SuggestedTeam(MonitoringIncident incident) =>
+        incident.Category.Contains("HTTP", StringComparison.OrdinalIgnoreCase) ? "Системен администратор" : "Системен администратор / QA";
+
+    private static string ProblemSummary(MonitoringIncident incident)
+    {
+        if (incident.Description.Contains("HttpRequestException", StringComparison.OrdinalIgnoreCase))
+            return "Мониторингът не успява да установи връзка със сайта. Възможни причини са недостъпен сървър, DNS, SSL сертификат или мрежово ограничение.";
+        if (incident.Description.Contains("HTTP 5", StringComparison.OrdinalIgnoreCase))
+            return "Сървърът е достъпен, но връща вътрешна грешка. Проблемът вероятно е в приложението, конфигурацията или базата данни.";
+        if (incident.Description.Contains("HTTP 4", StringComparison.OrdinalIgnoreCase))
+            return "Сървърът отговаря, но достъпът или адресът са невалидни. Проверете маршрута, правата и конфигурацията на домейна.";
+        return "Автоматичната проверка е открила проблем с достъпността или отговора на сайта.";
+    }
+
+    private static string Recommendation(MonitoringIncident incident)
+    {
+        if (incident.Description.Contains("HttpRequestException", StringComparison.OrdinalIgnoreCase))
+            return "1. Проверете дали сървърът и хостингът работят. 2. Проверете DNS и SSL. 3. Прегледайте firewall и системните логове. 4. След корекция стартирайте нова проверка.";
+        if (incident.Description.Contains("HTTP 5", StringComparison.OrdinalIgnoreCase))
+            return "Прегледайте последните публикувания и server logs, проверете приложението и връзката с базата, след което повторете мониторинга.";
+        if (incident.Description.Contains("HTTP 4", StringComparison.OrdinalIgnoreCase))
+            return "Проверете адреса за мониторинг, пренасочванията и правилата за достъп. Потвърдете, че началната страница е публично достъпна.";
+        return string.IsNullOrWhiteSpace(incident.AiDiagnosis) || incident.AiDiagnosis.Contains("rule-based", StringComparison.OrdinalIgnoreCase)
+            ? "Проверете достъпността, DNS, SSL, последните промени и системните логове. След отстраняване потвърдете с ново сканиране."
+            : incident.AiDiagnosis;
+    }
+}

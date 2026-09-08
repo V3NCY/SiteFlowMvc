@@ -1,0 +1,244 @@
+@model ProjectControlViewModel
+@{
+    ViewData["Title"] = "Контролна стая";
+}
+
+@if (Model.Website is null)
+{
+    <div class="hero"><div><h1>Контролна стая</h1><p>Няма активен сайт за анализ.</p></div></div>
+    <section class="card"><div class="empty">Създайте тестов сайт, за да стартирате проектния контрол.</div></section>
+    return;
+}
+
+@{
+    var status = Model.Request?.Status;
+    var stage = status switch
+    {
+        RequestStatus.Waiting or RequestStatus.InContact or RequestStatus.NeedsAttention => 1,
+        RequestStatus.ForAdmin => 2,
+        RequestStatus.ForDesigner => 3,
+        RequestStatus.NeedsReview or RequestStatus.QA => 4,
+        RequestStatus.ReadyToLaunch => 5,
+        RequestStatus.Online => 6,
+        _ when Model.Website.ManagedProfile is not null => 6,
+        _ => 2
+    };
+    var focusTitle = status switch
+    {
+        RequestStatus.Waiting => "Свържете се с клиента",
+        RequestStatus.InContact => "Завършете уточняването на брифа",
+        RequestStatus.NeedsAttention => "Клиентът очаква повторен контакт",
+        RequestStatus.ForAdmin => "Подгответе тестовата среда и миграцията",
+        RequestStatus.ForDesigner => "Изградете дизайна и съдържанието",
+        RequestStatus.NeedsReview or RequestStatus.QA => "Проверете сайта и върнете точни корекции",
+        RequestStatus.ReadyToLaunch => "Публикувайте на официалния домейн",
+        RequestStatus.Online => "Следете работата на сайта",
+        _ when Model.Website.ManagedProfile is not null => "Следете работата на реалния сайт",
+        _ => "Подгответе проекта за работа"
+    };
+    var focusDescription = status.HasValue
+        ? DisplayLabels.RequestStatusDescription(status.Value)
+        : "Прегледайте проекта, настройте средата и определете кой е следващият отговорен екип.";
+    var focusOwner = stage switch
+    {
+        1 => "Кол център",
+        2 or 5 => "Системен администратор",
+        3 => "Уеб дизайнер",
+        4 => "QA специалист",
+        _ => "AI мониторинг"
+    };
+}
+
+<section class="control-hero">
+    <div>
+        <span>РАБОТЕН ЦЕНТЪР</span>
+        <h1>@Model.Website.ClientAccount.CompanyName @if (Model.Website.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }</h1>
+        <p>Вижте какво следва, кой е на ход и какво спира проекта.</p>
+    </div>
+    <form method="get" class="control-switcher">
+        <label for="websiteId">Избран проект</label>
+        <select id="websiteId" name="websiteId" onchange="this.form.submit()">
+            @foreach (var site in Model.Websites)
+            {
+                <option value="@site.Id" selected="@(site.Id == Model.Website.Id ? "selected" : null)">@(site.ManagedProfile is not null ? "● РЕАЛЕН · " : "")@site.ClientAccount.CompanyName</option>
+            }
+        </select>
+    </form>
+</section>
+
+<section class="control-focus">
+    <div class="control-focus-copy">
+        <span class="control-focus-kicker">СЛЕДВАЩО ДЕЙСТВИЕ</span>
+        <h2>@focusTitle</h2>
+        <p>@focusDescription</p>
+        <div class="control-focus-meta">
+            <span><b>Етап</b> @stage от 6</span>
+            <span><b>Екип на ход</b> @focusOwner</span>
+            @if (Model.Request?.AssignedToUser is not null) { <span><b>Координатор</b> @Model.Request.AssignedToUser.DisplayName</span> }
+            @if (Model.Request is not null) { <span><b>Заявка</b> REQ-@Model.Request.Id.ToString("D4")</span> }
+        </div>
+    </div>
+    <div class="control-focus-actions">
+        @if (stage == 1 && Model.Request is not null)
+        {
+            <a class="btn btn-primary" asp-area="Admin" asp-controller="Requests" asp-action="Details" asp-route-id="@Model.Request.Id">Отвори заявката</a>
+        }
+        else if (stage == 3)
+        {
+            <a class="btn btn-primary" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id">Започни редакция</a>
+        }
+        else if (stage == 6)
+        {
+            <a class="btn btn-primary" asp-area="Admin" asp-controller="System" asp-action="Index">Виж мониторинга</a>
+        }
+        else
+        {
+            <a class="btn btn-primary" asp-area="Admin" asp-controller="Migration" asp-action="Index" asp-route-websiteId="@Model.Website.Id">Продължи проекта</a>
+        }
+        <a class="btn btn-light" asp-area="Admin" asp-controller="Websites" asp-action="Dossier" asp-route-id="@Model.Website.Id">Виж досието</a>
+    </div>
+    <div class="control-stages" aria-label="Етапи на проекта">
+        @foreach (var item in new[] { (1, "Бриф", "Кол център"), (2, "Тестова среда", "Системен админ"), (3, "Дизайн", "Уеб дизайнер"), (4, "Проверка", "QA"), (5, "Пускане", "Системен админ"), (6, "Онлайн", "Мониторинг") })
+        {
+            <div class="control-stage @(item.Item1 < stage ? "done" : item.Item1 == stage ? "active" : "")">
+                <i>@(item.Item1 < stage ? "✓" : item.Item1.ToString())</i>
+                <span><strong>@item.Item2</strong><small>@item.Item3</small></span>
+            </div>
+        }
+    </div>
+</section>
+
+<section class="control-score-band">
+    <div class="control-score @(Model.Score >= 80 ? "good" : Model.Score >= 50 ? "warning" : "critical")">
+        <strong>@Model.Score%</strong><span>готовност за пускане</span>
+    </div>
+    <div class="control-score-summary">
+        <div><strong>@Model.Checks.Count(x => x.Passed)</strong><span>успешни проверки</span></div>
+        <div><strong>@Model.Checks.Count(x => !x.Passed)</strong><span>за корекция</span></div>
+        <div><strong>@Model.Blockers.Count</strong><span>активни блокажи</span></div>
+        <div><strong>@Model.ClientFeedback.Count(x => x.Status != "Resolved")</strong><span>клиентски бележки</span></div>
+    </div>
+    <div class="control-run">
+        <small>@(Model.LastRehearsalAtUtc.HasValue ? $"Последна проверка: {Model.LastRehearsalAtUtc.Value.ToLocalTime():dd.MM, HH:mm}" : "Проверка още не е изпълнявана")</small>
+        @if (Model.CanRunRehearsal)
+        {
+            <form asp-action="RunRehearsal" method="post"><input type="hidden" name="websiteId" value="@Model.Website.Id" /><button class="btn btn-primary">Провери готовността</button></form>
+        }
+    </div>
+</section>
+
+<div class="control-grid">
+    <main class="control-main">
+        <section class="control-panel">
+            <div class="control-panel-head"><div><span>ИЗИСКВА ВНИМАНИЕ</span><h2>Какво спира проекта</h2><p>За всеки проблем виждате причината, отговорния екип и следващото действие.</p></div><strong>@Model.Blockers.Count</strong></div>
+            <div class="blocker-list">
+                @foreach (var blocker in Model.Blockers)
+                {
+                    <div class="blocker-row @blocker.Level"><span>@(blocker.Level == "critical" ? "!" : blocker.Level == "warning" ? "•" : "i")</span><div><strong>@blocker.Title</strong><p>@blocker.Reason</p><small>@blocker.Action</small></div><em>@blocker.Owner</em></div>
+                }
+                @if (!Model.Blockers.Any()) { <div class="control-empty"><strong>Няма активни блокажи</strong><span>Проектът може да продължи към следващия етап.</span></div> }
+            </div>
+        </section>
+
+        <details class="control-panel control-disclosure" open>
+            <summary><span><b>Проверка преди пускане</b><small>@Model.Checks.Count(x => x.Passed) от @Model.Checks.Count изпълнени точки</small></span><em>Покажи подробности</em></summary>
+            <div class="control-disclosure-body">
+                <div class="control-panel-head"><div><p>Неуспешните проверки могат да създадат задачи към правилния екип.</p></div><a asp-area="Admin" asp-controller="Migration" asp-action="Index" asp-route-websiteId="@Model.Website.Id">Контролен списък →</a></div>
+                <div class="rehearsal-checks">
+                    @foreach (var check in Model.Checks)
+                    {
+                        <div class="rehearsal-check @(check.Passed ? "passed" : check.IsCritical ? "failed critical" : "failed")">
+                            <span>@(check.Passed ? "✓" : "!")</span>
+                            <div><strong>@check.Label</strong><small>@check.Detail</small></div>
+                            <em>@TeamRoles.Label(check.Team)</em>
+                        </div>
+                    }
+                </div>
+            </div>
+        </details>
+
+        <details class="control-panel control-disclosure">
+            <summary><span><b>Сравнение на стария и новия сайт</b><small>Източникът за миграция и новият портал един до друг</small></span><em>Отвори сравнение</em></summary>
+            <div class="control-disclosure-body">
+                <div class="visual-compare">
+                    <div>
+                        <header><span>СТАР САЙТ</span><strong>@(string.IsNullOrWhiteSpace(Model.SourceUrl) ? "Няма зададен източник" : Model.SourceUrl)</strong></header>
+                        <div class="compare-placeholder old"><span>01</span><strong>Източник за миграция</strong><small>Страници, медии и URL адреси преди прехвърлянето</small></div>
+                        @if (!string.IsNullOrWhiteSpace(Model.SourceUrl)) { <a href="@Model.SourceUrl" target="_blank" rel="noopener">Отвори стария сайт ↗</a> }
+                        else { <a asp-area="Admin" asp-controller="Migration" asp-action="Index" asp-route-websiteId="@Model.Website.Id">Задай адрес в миграцията →</a> }
+                    </div>
+                    <div>
+                        <header><span>НОВ ПОРТАЛ</span><strong>@Model.Website.Domain</strong></header>
+                        <div class="compare-placeholder new"><span>02</span><strong>@Model.Website.Name</strong><small>@Model.Checks.Count(x => x.Passed)/@Model.Checks.Count готови контролни точки</small></div>
+                        <div class="compare-devices"><a asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@Model.Website.Id" asp-route-device="desktop">Десктоп</a><a asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@Model.Website.Id" asp-route-device="tablet">Таблет</a><a asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@Model.Website.Id" asp-route-device="mobile">Мобилен</a></div>
+                    </div>
+                </div>
+            </div>
+        </details>
+
+        <details class="control-panel control-disclosure">
+            <summary><span><b>История на проекта</b><small>Действия по сайта, задачи, предавания и мониторинг</small></span><em>Виж историята</em></summary>
+            <div class="control-disclosure-body">
+                <div class="protocol-list">
+                    @foreach (var item in Model.Protocol)
+                    {
+                        <div><i></i><span>@item.Kind</span><strong>@item.Title</strong><p>@item.Detail</p><small>@item.Actor · @item.OccurredAtUtc.ToLocalTime().ToString("dd.MM.yyyy, HH:mm")</small></div>
+                    }
+                    @if (!Model.Protocol.Any()) { <div class="control-empty">Все още няма действия по този проект.</div> }
+                </div>
+            </div>
+        </details>
+    </main>
+
+    <aside class="control-side">
+        <section class="control-panel control-quick">
+            <h2>Къде искате да работите?</h2>
+            <p>Изберете конкретен инструмент за този проект.</p>
+            <a asp-area="Admin" asp-controller="Websites" asp-action="Dossier" asp-route-id="@Model.Website.Id"><span>360</span>Клиентско досие<b>→</b></a>
+            <a asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id"><span>✦</span>Визуален редактор<b>→</b></a>
+            <a asp-area="Admin" asp-controller="Migration" asp-action="Index" asp-route-websiteId="@Model.Website.Id"><span>↗</span>Миграция и пускане<b>→</b></a>
+            <a asp-area="Admin" asp-controller="System" asp-action="Index"><span>!</span>AI мониторинг<b>→</b></a>
+        </section>
+
+        <section class="control-panel client-approval-admin">
+            <div class="control-panel-head"><div><span>ОБРАТНА ВРЪЗКА</span><h2>Бележки от клиента</h2><p>Устни и писмени потвърждения по проекта.</p></div><strong>@Model.ClientFeedback.Count(x => x.Status != "Resolved")</strong></div>
+            <div class="approval-admin-list">
+                @foreach (var feedback in Model.ClientFeedback.Take(8))
+                {
+                    <div class="@(feedback.Status == "Approved" ? "approved" : feedback.Status == "Resolved" ? "resolved" : "open")">
+                        <span>@(feedback.Status == "Approved" ? "ОДОБРЕНО" : feedback.Status == "Resolved" ? "ПРИКЛЮЧЕНО" : "ЗА КОРЕКЦИЯ")</span>
+                        <p>@SiteFlow.Areas.Admin.Controllers.ProjectControlController.FeedbackMessage(feedback)</p>
+                        <small>@feedback.SubmitterName · @feedback.CreatedAtUtc.ToLocalTime().ToString("dd.MM, HH:mm")</small>
+                        @if (feedback.Status != "Resolved" && feedback.Status != "Approved")
+                        {
+                            <form asp-action="ResolveFeedback" method="post"><input type="hidden" name="id" value="@feedback.Id" /><button class="btn btn-light btn-sm">Отбележи като готово</button></form>
+                        }
+                    </div>
+                }
+                @if (!Model.ClientFeedback.Any()) { <div class="control-empty">Няма записани клиентски бележки.</div> }
+            </div>
+        </section>
+
+        <details class="control-panel control-disclosure coverage-panel" @(Model.ActiveCoverages.Any() ? "open" : "")>
+            <summary><span><b>Временно заместване</b><small>@(Model.ActiveCoverages.Any() ? $"{Model.ActiveCoverages.Count} активно" : "Само при отпуск или болничен")</small></span><em>Управление</em></summary>
+            <div class="control-disclosure-body">
+                <div class="coverage-explainer"><strong>Как работи?</strong><p>Активните задачи на отсъстващия служител временно се дават на избрания колега. След приключване незавършените задачи се връщат.</p></div>
+                @foreach (var coverage in Model.ActiveCoverages)
+                {
+                    <div class="active-coverage"><span>АКТИВНО ДО @coverage.DueAtUtc?.ToLocalTime().ToString("dd.MM.yyyy")</span><strong>@coverage.FromUser.DisplayName → @coverage.ToUser.DisplayName</strong>@if (Model.CanManageCoverage) { <form asp-action="EndCoverage" method="post"><input type="hidden" name="id" value="@coverage.Id" /><button class="btn btn-light btn-sm">Приключи заместването</button></form> }</div>
+                }
+                @if (Model.CanManageCoverage)
+                {
+                    <form asp-action="StartCoverage" method="post" class="coverage-form">
+                        <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                        <label><span>Кой отсъства?</span><select name="fromUserId" required><option value="">Изберете служител</option>@foreach (var user in Model.Staff) { <option value="@user.Id">@user.DisplayName</option> }</select></label>
+                        <label><span>Кой го замества?</span><select name="toUserId" required><option value="">Изберете заместник</option>@foreach (var user in Model.Staff) { <option value="@user.Id">@user.DisplayName</option> }</select></label>
+                        <label><span>До коя дата?</span><input type="date" name="until" value="@DateTime.Today.AddDays(7).ToString("yyyy-MM-dd")" required /></label>
+                        <label><span>Какво трябва да знае заместникът?</span><textarea name="notes" rows="3" placeholder="Текуща работа, приоритети и важни уговорки..."></textarea></label>
+                        <button class="btn btn-primary">Активирай временно заместване</button>
+                    </form>
+                }
+            </div>
+        </details>
+    </aside>
+</div>

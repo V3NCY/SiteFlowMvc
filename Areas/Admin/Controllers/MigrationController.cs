@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Security.Cryptography;
 using System.Xml;
 using System.Xml.Linq;
 using Microsoft.AspNetCore.Authorization;
@@ -13,7 +14,7 @@ using SiteFlow.ViewModels;
 
 namespace SiteFlow.Areas.Admin.Controllers;
 
-[Area("Admin"), Authorize(Roles = "Admin,Staff")]
+[Area("Admin"), Authorize(Policy = TeamPolicies.ManageInfrastructure)]
 public class MigrationController : Controller
 {
     private const long MaxImportBytes = 50 * 1024 * 1024;
@@ -34,6 +35,7 @@ public class MigrationController : Controller
     {
         var websites = await _db.Websites
             .Include(x => x.ClientAccount)
+            .Include(x => x.ManagedProfile)
             .Where(x => !x.IsArchived && !x.IsDeleted)
             .OrderBy(x => x.ClientAccount.CompanyName)
             .ToListAsync();
@@ -111,10 +113,12 @@ public class MigrationController : Controller
 
         var currentPages = await _db.CmsPages.Where(x => x.WebsiteId == websiteId).ToListAsync();
         var existingSlugs = currentPages.Select(x => x.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var pagesBySource = currentPages.Where(x => !string.IsNullOrWhiteSpace(x.MigrationSourceKey)).ToDictionary(x => x.MigrationSourceKey, StringComparer.OrdinalIgnoreCase);
         var existingMediaUrls = (await _db.MediaAssets.Where(x => x.WebsiteId == websiteId).Select(x => x.Url).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var existingRedirects = (await _db.MigrationRedirects.Where(x => x.WebsiteId == websiteId).Select(x => x.SourcePath).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var menuOrder = currentPages.Count == 0 ? 0 : currentPages.Max(x => x.MenuOrder) + 1;
         var importedPages = 0;
+        var updatedPages = 0;
         var importedMedia = 0;
 
         foreach (var item in document.Descendants().Where(x => x.Name.LocalName == "item"))
@@ -127,30 +131,44 @@ public class MigrationController : Controller
                 var title = TrimTo(ChildValue(item, "title"), 180);
                 if (string.IsNullOrWhiteSpace(title)) title = type == "post" ? "Импортирана новина" : "Импортирана страница";
                 var rawSlug = ChildValue(item, "post_name");
-                var slug = UniqueSlug(string.IsNullOrWhiteSpace(rawSlug) ? Slugify(title) : Slugify(rawSlug), existingSlugs);
+                var baseSlug = string.IsNullOrWhiteSpace(rawSlug) ? Slugify(title) : Slugify(rawSlug);
                 var body = SanitizeHtml(ChildValue(item, "encoded"));
                 var oldLink = ChildValue(item, "link");
-                var page = new CmsPage
+                var sourceId = ChildValue(item, "post_id");
+                var sourceKey = TrimTo($"wordpress:{(string.IsNullOrWhiteSpace(sourceId) ? oldLink : sourceId)}", 220);
+                var sourceHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{title}\n{body}"))).ToLowerInvariant();
+                pagesBySource.TryGetValue(sourceKey, out var page);
+                page ??= currentPages.FirstOrDefault(x => string.Equals(x.Slug, baseSlug, StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(x.MigrationSourceKey));
+                if (page is not null)
                 {
-                    WebsiteId = websiteId,
-                    Title = title,
-                    Slug = slug,
-                    BodyHtml = TrimTo(body, 10000),
-                    Status = ContentStatus.Draft,
-                    MetaTitle = title,
-                    MetaDescription = TrimTo(StripTags(body), 320),
-                    NoIndex = true,
-                    MenuOrder = menuOrder++,
-                    ShowInMenu = type == "page",
-                    Language = "bg",
-                    UpdatedAtUtc = DateTime.UtcNow,
-                    UpdatedByUserId = _userManager.GetUserId(User)
-                };
-                _db.CmsPages.Add(page);
-                importedPages++;
+                    page.MigrationSourceKey = sourceKey;
+                    if (page.MigrationSourceHash == sourceHash) continue;
+                    page.Title = title;
+                    page.BodyHtml = TrimTo(body, 10000);
+                    page.MetaDescription = TrimTo(StripTags(body), 320);
+                    page.MigrationSourceHash = sourceHash;
+                    page.UpdatedAtUtc = DateTime.UtcNow;
+                    page.UpdatedByUserId = _userManager.GetUserId(User);
+                    updatedPages++;
+                }
+                else
+                {
+                    var slug = UniqueSlug(baseSlug, existingSlugs);
+                    page = new CmsPage
+                    {
+                        WebsiteId = websiteId, Title = title, Slug = slug, BodyHtml = TrimTo(body, 10000),
+                        Status = ContentStatus.Draft, MetaTitle = title, MetaDescription = TrimTo(StripTags(body), 320),
+                        NoIndex = true, MenuOrder = menuOrder++, ShowInMenu = type == "page", Language = "bg",
+                        MigrationSourceKey = sourceKey, MigrationSourceHash = sourceHash,
+                        UpdatedAtUtc = DateTime.UtcNow, UpdatedByUserId = _userManager.GetUserId(User)
+                    };
+                    _db.CmsPages.Add(page);
+                    pagesBySource[sourceKey] = page;
+                    importedPages++;
+                }
 
                 var sourcePath = GetPath(oldLink);
-                var targetPath = string.IsNullOrWhiteSpace(slug) ? "/" : $"/{slug}";
+                var targetPath = string.IsNullOrWhiteSpace(page.Slug) ? "/" : $"/{page.Slug}";
                 if (!string.IsNullOrWhiteSpace(sourcePath) && !existingRedirects.Contains(sourcePath) && !string.Equals(sourcePath, targetPath, StringComparison.OrdinalIgnoreCase))
                 {
                     _db.MigrationRedirects.Add(new MigrationRedirect { WebsiteId = websiteId, SourcePath = sourcePath, TargetPath = targetPath });
@@ -189,11 +207,11 @@ public class MigrationController : Controller
         plan.LastImportAtUtc = DateTime.UtcNow;
         plan.UpdatedByUserId = _userManager.GetUserId(User);
         plan.UpdatedAtUtc = DateTime.UtcNow;
-        await _cmsOperations.LogAsync(websiteId, plan.UpdatedByUserId, "WordPress импорт", "Миграция", exportFile.FileName, $"{importedPages} страници, {importedMedia} медии. Съдържанието е внесено като чернова.");
+        await _cmsOperations.LogAsync(websiteId, plan.UpdatedByUserId, "WordPress Delta Sync", "Миграция", exportFile.FileName, $"{importedPages} нови, {updatedPages} обновени страници, {importedMedia} нови медии.");
         await _db.SaveChangesAsync();
-        TempData["Toast"] = importedPages + importedMedia == 0
-            ? "Файлът е прочетен, но не съдържа нови страници или медии."
-            : $"Импортът завърши: {importedPages} страници и {importedMedia} медии са добавени като чернови.";
+        TempData["Toast"] = importedPages + updatedPages + importedMedia == 0
+            ? "Delta Sync не откри промени спрямо последния импорт."
+            : $"Delta Sync завърши: {importedPages} нови, {updatedPages} обновени страници и {importedMedia} нови медии.";
         return RedirectToAction(nameof(Index), new { websiteId });
     }
 
@@ -416,12 +434,7 @@ public class MigrationController : Controller
 
     private async Task<bool> CanManageLaunchAsync()
     {
-        if (User.IsInRole("Admin")) return true;
-        var userId = _userManager.GetUserId(User);
-        if (string.IsNullOrWhiteSpace(userId)) return false;
-        var profile = await _db.Users.Where(x => x.Id == userId).Select(x => $"{x.Department} {x.JobTitle} {x.UserName}").FirstOrDefaultAsync() ?? string.Empty;
-        return profile.Contains("sys", StringComparison.OrdinalIgnoreCase) ||
-               profile.Contains("system", StringComparison.OrdinalIgnoreCase) ||
-               profile.Contains("infrastructure", StringComparison.OrdinalIgnoreCase);
+        await Task.CompletedTask;
+        return User.IsInRole("Admin") || User.IsInRole(TeamRoles.SuperAdmin) || User.IsInRole(TeamRoles.SysAdmin);
     }
 }

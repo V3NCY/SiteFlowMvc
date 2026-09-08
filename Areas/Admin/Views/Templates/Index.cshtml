@@ -14,7 +14,7 @@
     var layout = itemSlug is "stem-gimnazia" or "prikazna-gradina" or "universitet-akademika" or "kulturen-dom" ? "immersive" : itemSlug is "profesionalno-uchilishte" or "montesori-start" or "fakultet-pro" or "scena-i-biblioteka" ? "modular" : "editorial";
     var image = $"/images/templates/{family}-hero.png";
     <article class="template-card"><div class="template-preview template-thumb @layout" style="--accent:@item.Accent;--thumb-image:url('@image')"><div class="browser"><div class="browser-bar">● ● ●</div><div class="browser-layout"><i></i><div class="browser-hero"></div><div class="browser-grid"><i></i><i></i><i></i></div></div></div></div>
-        <div class="template-body"><div class="card-head"><div><h3>@item.Name</h3><small>@item.Industry</small></div><span class="pill success">Активен</span></div><p>@item.Description</p><div class="template-meta"><span>Избран @item.SelectionCount пъти</span><span>@item.MatchingKeywords</span></div><div class="actions"><a class="btn btn-light btn-sm" asp-action="Preview" asp-route-id="@item.Id" target="_blank">Преглед ↗</a><a class="btn btn-light btn-sm" asp-action="Edit" asp-route-id="@item.Id" target="_blank">Редакция</a></div>
+        <div class="template-body"><div class="card-head"><div><h3>@item.Name</h3><small>@item.Industry</small></div><span class="pill success">Активен</span></div><p>@item.Description</p><div class="template-meta"><span>Избран @item.SelectionCount пъти</span><span>@item.MatchingKeywords</span></div><div class="actions"><a class="btn btn-primary btn-sm" asp-action="Studio" asp-route-id="@item.Id">Дизайн студио</a><a class="btn btn-light btn-sm" asp-action="Preview" asp-route-id="@item.Id" target="_blank">Преглед ↗</a><a class="btn btn-light btn-sm" asp-action="Edit" asp-route-id="@item.Id">Настройки</a></div>
         <form asp-action="StartTestSite" method="post" class="template-migrate-form">
             <input type="hidden" name="id" value="@item.Id" />
             <input class="input" name="testDomain" placeholder="@(item.Slug)-test.siteflow.local" />
@@ -31,7 +31,7 @@
         <div class="template-hidden-list">
         @foreach (var item in hiddenTemplates)
         {
-            <div><strong>@item.Name</strong><span>@item.Industry</span><a class="btn btn-light btn-sm" asp-action="Edit" asp-route-id="@item.Id">Редакция</a></div>
+            <div><strong>@item.Name</strong><span>@item.Industry</span><a class="btn btn-primary btn-sm" asp-action="Studio" asp-route-id="@item.Id">Дизайн</a><a class="btn btn-light btn-sm" asp-action="Edit" asp-route-id="@item.Id">Настройки</a></div>
         }
         </div>
     </details>

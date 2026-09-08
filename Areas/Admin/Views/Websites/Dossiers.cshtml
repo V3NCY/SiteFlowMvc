@@ -1,0 +1,55 @@
+@model List<Website>
+@{
+    ViewData["Title"] = "Досиета";
+    var realSites = Model.Count(x => x.ManagedProfile is not null);
+    var attentionSites = Model.Count(x => x.Status is WebsiteStatus.Warning or WebsiteStatus.Critical);
+}
+
+<div class="hero dossiers-hero">
+    <div><h1>Клиентски досиета</h1><p>Цялата информация за клиента, сайта, плащанията, екипа, файловете и историята на проекта е събрана на едно място.</p></div>
+</div>
+
+<div class="stats compact-stats dossiers-stats">
+    <article class="stat"><strong>@Model.Count</strong><small>Активни досиета</small></article>
+    <article class="stat"><strong>@realSites</strong><small>Реални сайтове</small></article>
+    <article class="stat"><strong>@attentionSites</strong><small>Нуждаят се от внимание</small></article>
+</div>
+
+<section class="card">
+    <div class="card-head">
+        <div><h3>Всички досиета</h3><small>Изберете институция, за да отворите нейното 360° досие.</small></div>
+    </div>
+    <form class="filters" method="get">
+        <input class="input" type="search" name="q" value="@ViewBag.Query" placeholder="Търси по институция, сайт или домейн..." />
+        <button class="btn btn-light">Търси</button>
+        @if (!string.IsNullOrWhiteSpace(ViewBag.Query as string))
+        {
+            <a class="btn btn-light" asp-action="Dossiers">Изчисти</a>
+        }
+    </form>
+
+    <div class="dossiers-list">
+        @foreach (var site in Model)
+        {
+            var statusClass = site.Status == WebsiteStatus.Critical ? "critical" : site.Status == WebsiteStatus.Warning ? "warning" : "healthy";
+            <article class="dossier-list-row @statusClass @(site.ManagedProfile is not null ? "real" : "")">
+                <div class="dossier-list-mark">@site.ClientAccount.CompanyName.Substring(0, 1).ToUpperInvariant()</div>
+                <div class="dossier-list-identity">
+                    <strong>@site.ClientAccount.CompanyName</strong>
+                    <small>@(string.IsNullOrWhiteSpace(site.Domain) ? "Няма зададен домейн" : site.Domain)</small>
+                </div>
+                <div class="dossier-list-detail"><span>Шаблон</span><strong>@(site.WebsiteTemplate?.Name ?? "Индивидуален дизайн")</strong></div>
+                <div class="dossier-list-detail"><span>Състояние</span><strong>@DisplayLabels.WebsiteStatusLabel(site.Status)</strong></div>
+                <div class="dossier-list-detail dossier-list-last-scan"><span>Последна проверка</span><strong>@(site.LastScanAtUtc?.ToLocalTime().ToString("dd.MM.yyyy, HH:mm") ?? "Няма проверка")</strong></div>
+                <div class="dossier-list-actions">
+                    @if (site.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }
+                    <a class="btn btn-primary btn-sm" asp-action="Dossier" asp-route-id="@site.Id">Отвори досието</a>
+                </div>
+            </article>
+        }
+        @if (!Model.Any())
+        {
+            <div class="empty">Няма намерени активни досиета.</div>
+        }
+    </div>
+</section>

@@ -10,6 +10,7 @@ public class MonitoringIncident
     [Required, MaxLength(220)] public string Title { get; set; } = string.Empty;
     [MaxLength(3000)] public string Description { get; set; } = string.Empty;
     [MaxLength(3000)] public string AiDiagnosis { get; set; } = string.Empty;
+    [MaxLength(3000)] public string InternalNotes { get; set; } = string.Empty;
     [MaxLength(80)] public string Category { get; set; } = "General";
     public IncidentSeverity Severity { get; set; } = IncidentSeverity.Warning;
     public IncidentStatus Status { get; set; } = IncidentStatus.Open;

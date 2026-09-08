@@ -11,11 +11,12 @@
     var nextStatus = ViewBag.NextStatus as RequestStatus?;
     var linkedWebsite = ViewBag.LinkedWebsite as Website;
     var canProvisionTestSite = ViewBag.CanProvisionTestSite is true;
+    var canLaunchOfficialSite = ViewBag.CanLaunchOfficialSite is true;
     var suggestedTestDomain = ViewBag.SuggestedTestDomain as string ?? $"req-{Model.Id:0000}-test.siteflow.local";
-    var mainFlow = new[] { RequestStatus.Waiting, RequestStatus.InContact, RequestStatus.ForAdmin, RequestStatus.ForDesigner, RequestStatus.NeedsReview, RequestStatus.QA, RequestStatus.Online };
+    var mainFlow = new[] { RequestStatus.Waiting, RequestStatus.InContact, RequestStatus.ForAdmin, RequestStatus.ForDesigner, RequestStatus.NeedsReview, RequestStatus.QA, RequestStatus.ReadyToLaunch, RequestStatus.Online };
     var currentFlowIndex = Array.IndexOf(mainFlow, Model.Status);
 }
-<div class="hero"><div><h1>@Model.CompanyName</h1><p>@Model.Email · @(string.IsNullOrWhiteSpace(Model.Phone) ? "без телефон" : Model.Phone) · подадена @Model.CreatedAtUtc.ToLocalTime().ToString("g")</p></div><div class="hero-actions">@if (nextStatus.HasValue && Model.Status != RequestStatus.ForAdmin && !string.IsNullOrWhiteSpace(Model.AssignedToUserId)) { <form asp-action="Advance" method="post"><input type="hidden" name="id" value="@Model.Id" /><button class="btn btn-primary">Следващ етап: @DisplayLabels.RequestStatusLabel(nextStatus.Value)</button></form> }<a class="btn btn-light" asp-action="Edit" asp-route-id="@Model.Id">Редакция</a><a class="btn btn-light" asp-action="Index">← Назад</a></div></div>
+<div class="hero"><div><h1>@Model.CompanyName</h1><p>@Model.Email · @(string.IsNullOrWhiteSpace(Model.Phone) ? "без телефон" : Model.Phone) · подадена @Model.CreatedAtUtc.ToLocalTime().ToString("g")</p></div><div class="hero-actions">@if (nextStatus.HasValue && Model.Status != RequestStatus.ForAdmin && !string.IsNullOrWhiteSpace(Model.AssignedToUserId) && (nextStatus != RequestStatus.Online || canLaunchOfficialSite)) { <form asp-action="Advance" method="post" onsubmit="return confirm('@(nextStatus == RequestStatus.Online ? "Потвърждавате ли, че сайтът е качен и проверен на официалния домейн?" : "Да преместим ли заявката към следващия етап?")')"><input type="hidden" name="id" value="@Model.Id" /><button class="btn btn-primary">Следващ етап: @DisplayLabels.RequestStatusLabel(nextStatus.Value)</button></form> }<a class="btn btn-light" asp-controller="Handoffs" asp-action="Index" asp-route-requestId="@Model.Id">Предай работа</a><a class="btn btn-light" asp-action="Edit" asp-route-id="@Model.Id">Редакция</a><a class="btn btn-light" asp-action="Index">← Назад</a></div></div>
 
 <section class="card request-workflow request-flow-track">
     @for (var index = 0; index < mainFlow.Length; index++)
@@ -84,6 +85,33 @@
     </section>
 }
 
+@if (linkedWebsite is not null && Model.Status is RequestStatus.NeedsReview or RequestStatus.QA)
+{
+    <section class="card client-verbal-approval">
+        <div class="client-verbal-head">
+            <div><span>Финално клиентско потвърждение</span><h3>Клиентът одобри ли готовия сайт?</h3><p>Запишете реалния начин на потвърждение. Клиентът не е длъжен да влиза в портала.</p></div>
+            <strong>Чака одобрение</strong>
+        </div>
+        <form asp-action="ConfirmClientApproval" method="post" onsubmit="return confirm('Сайтът ще бъде предаден на системния администратор за официално пускане. Продължавате ли?')">
+            <input type="hidden" name="id" value="@Model.Id" />
+            <label><span>Начин на потвърждение</span><select class="input" name="channel"><option value="Verbal">Устно по телефон</option><option value="Email">Писмено по имейл</option><option value="Sales">Чрез търговеца</option></select></label>
+            <label><span>Официален домейн</span><input class="input" name="officialDomain" value="@Model.DomainName" placeholder="school-name.bg" /></label>
+            <label class="approval-note"><span>Бележка</span><input class="input" name="note" placeholder="Кой потвърди, кога и има ли финална уговорка" /></label>
+            <button class="btn btn-primary">Клиентът е одобрил</button>
+        </form>
+    </section>
+}
+else if (Model.Status == RequestStatus.ReadyToLaunch)
+{
+    <section class="card client-verbal-approval approved">
+        <div class="client-verbal-head">
+            <div><span>Финално клиентско потвърждение</span><h3>Одобрено и готово за официално пускане</h3><p>Системният администратор трябва да качи сайта, да провери DNS, SSL, формите и мобилната версия.</p></div>
+            <strong>За системен админ</strong>
+        </div>
+        <div class="official-launch-summary"><div><small>Официален домейн</small><strong>@(string.IsNullOrWhiteSpace(Model.DomainName) ? "Трябва да се уточни" : Model.DomainName)</strong></div><div><small>Следващ резултат</small><strong>Онлайн + AI мониторинг</strong></div></div>
+    </section>
+}
+
 <section class="card request-action-center">
     <div class="card-head">
         <div><h3>Уточнения и действия</h3><small>Всичко поискано от клиента или нужно от екипа се записва тук и влиза в „Задачи на екипа“.</small></div>
@@ -139,7 +167,7 @@
         @if (Model.WebsiteTemplate is not null)
         {
             var previewUrl = string.IsNullOrWhiteSpace(Model.WebsiteTemplate.PreviewUrl) ? Url.Content($"/template-preview/{Model.WebsiteTemplate.Slug}") : Model.WebsiteTemplate.PreviewUrl;
-            <div class="actions"><a class="btn btn-light" href="@previewUrl" target="_blank">Виж избрания шаблон</a><a class="btn btn-light" asp-area="Admin" asp-controller="Templates" asp-action="Edit" asp-route-id="@Model.WebsiteTemplateId" target="_blank">Редактирай шаблона</a></div>
+            <div class="actions"><a class="btn btn-light" href="@previewUrl" target="_blank">Виж избрания шаблон</a><a class="btn btn-primary" asp-area="Admin" asp-controller="Templates" asp-action="Studio" asp-route-id="@Model.WebsiteTemplateId">Дизайн студио</a></div>
         }
     </section>
     <section class="card request-owner-panel @ownerClass">

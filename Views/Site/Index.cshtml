@@ -6,6 +6,8 @@
     var pageTitle = string.IsNullOrWhiteSpace(Model.CurrentPage.MetaTitle) ? Model.CurrentPage.Title : Model.CurrentPage.MetaTitle;
     var description = Model.CurrentPage.MetaDescription ?? string.Empty;
     var isAdminEditor = User.IsInRole("Admin") || User.IsInRole("Staff");
+    var isClientEditor = User.IsInRole("Client");
+    var isInlineEditing = isClientEditor && Context.Request.Query["edit"] == "true";
     var isMaintenancePreview = Model.Website.MaintenanceMode;
     var languageHome = Model.NavigationPages.FirstOrDefault(x => !x.ParentPageId.HasValue) ?? Model.CurrentPage;
     var languageHomeUrl = string.IsNullOrWhiteSpace(languageHome.Slug) ? $"/site/{Model.Client.Slug}" : $"/site/{Model.Client.Slug}/{languageHome.Slug}";
@@ -25,15 +27,15 @@
         <meta name="robots" content="noindex,nofollow" />
     }
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <style>:root{--website-accent:@accent;}</style>
+    <style>:root{--website-accent:@accent;}@Html.Raw(Model.Website.CustomCss)</style>
 </head>
-<body class="website-view-shell">
-    @if (Model.IsPreview || isAdminEditor || isMaintenancePreview)
+<body class="website-view-shell @(isInlineEditing ? "inline-site-editing" : "")">
+    @if (Model.IsPreview || isAdminEditor || isClientEditor || isMaintenancePreview)
     {
         <div class="website-preview-bar">
             <div>
-                <strong>@(isMaintenancePreview ? "Режим поддръжка" : isAdminEditor ? "SiteFlow Super Admin" : "Режим преглед")</strong>
-                <span>@(isMaintenancePreview ? "Публичните посетители виждат страница за поддръжка. Вие разглеждате сайта като редактор." : isAdminEditor ? "Редактирате с пълен достъп до сайта." : "Черновите са видими само за вас.")</span>
+                <strong>@(isMaintenancePreview ? "Режим поддръжка" : isAdminEditor ? "SiteFlow Super Admin" : isInlineEditing ? "Редакция върху сайта" : "Вашият сайт")</strong>
+                <span>@(isMaintenancePreview ? "Публичните посетители виждат страница за поддръжка. Вие разглеждате сайта като редактор." : isAdminEditor ? "Редактирате с пълен достъп до сайта." : isInlineEditing ? "Натиснете върху текст, за да го промените, и запазете готовата версия." : "Виждате сайта като посетител.")</span>
             </div>
             <div class="website-preview-actions">
                 @if (isAdminEditor)
@@ -41,10 +43,20 @@
                     <a class="website-preview-back" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id" asp-route-pageId="@Model.CurrentPage.Id">✦ Редактирай визуално</a>
                     <a class="website-preview-back" asp-area="Admin" asp-controller="Websites" asp-action="Dossier" asp-route-id="@Model.Website.Id">Към досието</a>
                 }
+                else if (isInlineEditing)
+                {
+                    <form id="inline-site-form" asp-area="Client" asp-controller="Builder" asp-action="InlineSave" method="post">
+                        <input type="hidden" name="id" value="@Model.CurrentPage.Id" />
+                        <input type="hidden" name="bodyHtml" id="inline-body-html" />
+                        <button class="website-preview-save" type="submit">Запази</button>
+                    </form>
+                    <a class="website-preview-back" asp-area="Client" asp-controller="Builder" asp-action="Edit" asp-route-pageId="@Model.CurrentPage.Id">Разширен редактор</a>
+                    <a class="website-preview-back" href="@languageHomeUrl">Край</a>
+                }
                 else
                 {
-                    <a class="website-preview-back" asp-area="Client" asp-controller="Builder" asp-action="Edit" asp-route-pageId="@Model.CurrentPage.Id">Редактирай визуално</a>
-                    <a class="website-preview-back" asp-area="Client" asp-controller="Dashboard" asp-action="Index">← Към таблото</a>
+                    <a class="website-preview-save" href="?edit=true">Редактирай върху сайта</a>
+                    <a class="website-preview-back" asp-area="Client" asp-controller="Dashboard" asp-action="Index">Към таблото</a>
                 }
             </div>
         </div>
@@ -74,6 +86,16 @@
                 @if (Model.AvailableModules.Contains("Event")) { <a href="/site/@Model.Client.Slug/subitia">Събития</a> }
                 @if (Model.AvailableModules.Contains("Document")) { <a href="/site/@Model.Client.Slug/dokumenti">Документи</a> }
             </nav>
+            @if (Model.LanguagePages.Count > 1)
+            {
+                <div class="website-language-switch" aria-label="Език">
+                    @foreach (var languagePage in Model.LanguagePages)
+                    {
+                        var languageUrl = string.IsNullOrWhiteSpace(languagePage.Slug) ? $"/site/{Model.Client.Slug}" : $"/site/{Model.Client.Slug}/{languagePage.Slug}";
+                        <a class="@(languagePage.Language == Model.CurrentPage.Language ? "active" : "")" href="@languageUrl">@languagePage.Language.ToUpperInvariant()</a>
+                    }
+                </div>
+            }
             @if (!string.IsNullOrWhiteSpace(Model.Client.ContactEmail))
             {
                 <a class="website-contact" href="mailto:@Model.Client.ContactEmail">Контакт</a>
@@ -94,7 +116,7 @@
         </section>
 
         <section class="website-content-section">
-            <div class="website-container website-content">
+            <div class="website-container website-content" id="inline-site-content" contenteditable="@(isInlineEditing ? "true" : "false")">
                 @Html.Raw(Model.CurrentPage.BodyHtml)
             </div>
         </section>
@@ -126,5 +148,44 @@
             <span>Изграден със SiteFlow</span>
         </div>
     </footer>
+    @if (isInlineEditing)
+    {
+        <script>
+            (() => {
+                const form = document.getElementById('inline-site-form');
+                const content = document.getElementById('inline-site-content');
+                const output = document.getElementById('inline-body-html');
+                const editableSelector = 'h1,h2,h3,h4,h5,p,li,span,strong,em,blockquote,a,button';
+                const editableNodes = [...content.querySelectorAll(editableSelector)]
+                    .filter(node => !node.querySelector(editableSelector));
+                editableNodes.forEach(node => {
+                    node.contentEditable = 'true';
+                    node.dataset.inlineEditable = 'true';
+                    node.addEventListener('click', event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        editableNodes.forEach(item => item.classList.remove('inline-edit-active'));
+                        node.classList.add('inline-edit-active');
+                        node.focus();
+                    });
+                    node.addEventListener('blur', () => node.classList.remove('inline-edit-active'));
+                });
+                content.querySelectorAll('a,button').forEach(node => node.addEventListener('click', event => event.preventDefault()));
+                form.addEventListener('submit', () => {
+                    const clone = content.cloneNode(true);
+                    clone.querySelectorAll('[data-inline-editable]').forEach(node => {
+                        node.removeAttribute('contenteditable');
+                        node.removeAttribute('data-inline-editable');
+                        node.classList.remove('inline-edit-active');
+                    });
+                    output.value = clone.innerHTML;
+                });
+            })();
+        </script>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.Website.CustomJavaScript))
+    {
+        <script>@Html.Raw(Model.Website.CustomJavaScript)</script>
+    }
 </body>
 </html>

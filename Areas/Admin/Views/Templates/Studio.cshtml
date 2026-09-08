@@ -1,0 +1,51 @@
+@model TemplateStudioViewModel
+@{
+    ViewData["Title"] = "Дизайн студио";
+    var slug = Model.Template.Slug.ToLowerInvariant();
+    var family = slug.Contains("gradina") || slug.Contains("montesori") ? "kindergarten"
+        : slug.Contains("akadem") || slug.Contains("universitet") || slug.Contains("fakultet") || slug.Contains("nauchen") ? "university"
+        : slug.Contains("chitalishte") || slug.Contains("kulturen") || slug.Contains("scena") ? "culture" : "school";
+    var variant = slug is "stem-gimnazia" or "prikazna-gradina" or "universitet-akademika" or "kulturen-dom" ? "immersive"
+        : slug is "profesionalno-uchilishte" or "montesori-start" or "fakultet-pro" or "scena-i-biblioteka" ? "modular" : "editorial";
+    var previewUrl = Url.Action("Preview", "Templates", new { area = "Admin", id = Model.Template.Id }) ?? $"/template-preview/{Model.Template.Slug}";
+}
+
+<div class="template-studio-head">
+    <div><span>Професионално редактиране</span><h1>@Model.Template.Name</h1><p>Визуален дизайн и пълен контрол върху HTML, CSS и JavaScript.</p></div>
+    <div class="actions"><a class="btn btn-light" href="@previewUrl" target="_blank">Преглед ↗</a><a class="btn btn-light" asp-action="Edit" asp-route-id="@Model.Template.Id">Настройки</a><a class="btn btn-light" asp-action="Index">Назад</a></div>
+</div>
+
+<form asp-action="SaveDesign" method="post" id="templateStudioForm" class="template-studio" data-preview-url="@previewUrl" data-body-class="tp-page tp-@family tp-@variant" data-accent="@Model.Template.Accent">
+    <input type="hidden" name="id" value="@Model.Template.Id" />
+    <section class="template-studio-workspace">
+        <div class="template-studio-toolbar">
+            <div class="template-studio-tabs" role="tablist">
+                <button type="button" class="active" data-studio-tab="visual">Визуално</button>
+                <button type="button" data-studio-tab="html">HTML</button>
+                <button type="button" data-studio-tab="css">CSS</button>
+                <button type="button" data-studio-tab="javascript">JavaScript</button>
+            </div>
+            <div class="template-studio-devices"><button type="button" class="active" data-studio-device="desktop">Десктоп</button><button type="button" data-studio-device="tablet">Таблет</button><button type="button" data-studio-device="mobile">Мобилен</button></div>
+            <button type="submit" class="btn btn-primary">Запази дизайна</button>
+        </div>
+
+        <div class="studio-panel active" data-studio-panel="visual">
+            <div class="studio-visual-tools"><button type="button" class="btn btn-light btn-sm" data-studio-add-section>Добави секция</button><button type="button" class="btn btn-light btn-sm danger-text" data-studio-delete-section>Изтрий секция</button><span>Изберете секция и плъзнете, за да я преместите.</span></div>
+            <div class="studio-frame-shell desktop" data-studio-frame-shell><iframe title="Визуален преглед на шаблона" data-studio-frame></iframe></div>
+        </div>
+        <div class="studio-panel" data-studio-panel="html"><div class="studio-code-head"><strong>HTML структура</strong><button type="button" class="btn btn-light btn-sm" data-studio-apply>Приложи в прегледа</button></div><textarea name="designHtml" data-studio-code="html" spellcheck="false">@Model.Template.DesignHtml</textarea></div>
+        <div class="studio-panel" data-studio-panel="css"><div class="studio-code-head"><strong>CSS стилове</strong><span>Прилагат се след базовия стил на шаблона.</span></div><textarea name="designCss" data-studio-code="css" spellcheck="false">@Model.Template.DesignCss</textarea></div>
+        <div class="studio-panel" data-studio-panel="javascript"><div class="studio-code-head"><strong>JavaScript</strong><span>Изпълнява се само в този шаблон.</span></div><textarea name="designJavaScript" data-studio-code="javascript" spellcheck="false">@Model.Template.DesignJavaScript</textarea></div>
+    </section>
+
+    <aside class="template-studio-history">
+        <div><span>История</span><strong>@Model.Revisions.Count версии</strong></div>
+        @foreach (var revision in Model.Revisions)
+        {
+            <article><strong>@revision.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</strong><small>@revision.CreatedByName</small><button type="submit" class="btn btn-light btn-sm" formaction="@Url.Action("RestoreDesign", new { id = Model.Template.Id, revisionId = revision.Id })" onclick="return confirm('Да възстановим ли тази версия? Текущата ще бъде запазена в историята.')">Възстанови</button></article>
+        }
+        @if (!Model.Revisions.Any()) { <p>Историята ще започне след първото записване.</p> }
+    </aside>
+</form>
+
+@section Scripts { <script src="~/js/template-studio.js" asp-append-version="true"></script> }

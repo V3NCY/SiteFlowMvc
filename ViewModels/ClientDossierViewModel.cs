@@ -7,6 +7,8 @@ public class ClientDossierViewModel
     public ClientAccount Client { get; set; } = null!;
     public Website Website { get; set; } = null!;
     public WebsiteRequest? Request { get; set; }
+    public ManagedSiteProfile? ManagedProfile { get; set; }
+    public List<PaymentRecord> PaymentHistory { get; set; } = new();
     public List<TeamOrder> Tasks { get; set; } = new();
     public List<ApplicationUser> Staff { get; set; } = new();
     public List<ClientMembership> ClientUsers { get; set; } = new();

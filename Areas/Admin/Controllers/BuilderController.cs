@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -11,7 +12,7 @@ using SiteFlow.ViewModels;
 
 namespace SiteFlow.Areas.Admin.Controllers;
 
-[Area("Admin"), Authorize(Roles = "Admin,Staff")]
+[Area("Admin"), Authorize(Policy = TeamPolicies.ManageDesign)]
 public class BuilderController : Controller
 {
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -58,7 +59,9 @@ public class BuilderController : Controller
         string? defaultLanguage,
         string? clientEditingMode,
         bool maintenanceMode,
-        bool isMonitoringEnabled)
+        bool isMonitoringEnabled,
+        string? customCss,
+        string? customJavaScript)
     {
         var website = await _db.Websites.FirstOrDefaultAsync(x => x.Id == websiteId && !x.IsArchived);
         if (website is null) return NotFound();
@@ -103,7 +106,9 @@ public class BuilderController : Controller
         website.ClientEditingMode = clientEditingMode == "Advanced" ? "Advanced" : "Safe";
         website.MaintenanceMode = maintenanceMode;
         website.IsMonitoringEnabled = isMonitoringEnabled;
-        await _cmsOperations.LogAsync(website.Id, userId, "Визуална редакция", "Страница", contentPage.Title, "Съдържанието и настройките са запазени.");
+        website.CustomCss = TrimCode(customCss, 1_000_000);
+        website.CustomJavaScript = TrimCode(customJavaScript, 1_000_000);
+        await _cmsOperations.LogAsync(website.Id, userId, "Дизайн и код", "Страница", contentPage.Title, "HTML съдържанието, стиловете и настройките са запазени.");
 
         await _db.SaveChangesAsync();
         TempData["Toast"] = "Съдържанието и супер админ настройките са запазени.";
@@ -236,6 +241,7 @@ public class BuilderController : Controller
         var website = await _db.Websites
             .Include(x => x.ClientAccount)
             .Include(x => x.WebsiteTemplate)
+            .Include(x => x.ManagedProfile)
             .FirstOrDefaultAsync(x => x.Id == websiteId && !x.IsArchived);
         if (website is null) return null;
 
@@ -244,6 +250,27 @@ public class BuilderController : Controller
             .OrderBy(x => x.Slug == string.Empty ? 0 : 1)
             .ThenBy(x => x.Title)
             .ToListAsync();
+        if (pages.Count == 0)
+        {
+            var companyName = WebUtility.HtmlEncode(website.ClientAccount.CompanyName);
+            var starterPage = new CmsPage
+            {
+                WebsiteId = website.Id,
+                Title = "Начало",
+                Slug = string.Empty,
+                Status = ContentStatus.Draft,
+                BodyHtml = $"<section class=\"sf-block sf-hero tone-soft\" data-sf-block=\"hero\"><div><span>Работна версия</span><h2>{companyName}</h2><p>Добавете съдържанието, снимките и структурата на началната страница.</p><a href=\"#contacts\">Научете повече</a></div></section><section class=\"sf-block sf-text\" data-sf-block=\"text\"><h2>За институцията</h2><p>Тази чернова е създадена в SiteFlow и не променя реалния сайт, докато не бъде публикувана чрез процеса за миграция и пускане.</p></section>",
+                MetaTitle = website.ClientAccount.CompanyName,
+                NoIndex = true,
+                UpdatedAtUtc = DateTime.UtcNow,
+                UpdatedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+            };
+            _db.CmsPages.Add(starterPage);
+            await _db.SaveChangesAsync();
+            await _cmsOperations.LogAsync(website.Id, starterPage.UpdatedByUserId, "Създадено работно копие", "Страница", starterPage.Title, "Начална CMS чернова за редакция на управляван реален сайт.");
+            await _db.SaveChangesAsync();
+            pages.Add(starterPage);
+        }
         var normalizedSlug = (pageSlug ?? string.Empty).Trim('/');
         var currentPage = pageId.HasValue
             ? pages.FirstOrDefault(x => x.Id == pageId.Value)
@@ -274,4 +301,10 @@ public class BuilderController : Controller
     }
 
     private static string NormalizeLanguage(string? language) => language?.Trim().ToLowerInvariant() == "en" ? "en" : "bg";
+
+    private static string TrimCode(string? value, int maxLength)
+    {
+        var code = value ?? string.Empty;
+        return code.Length <= maxLength ? code : code[..maxLength];
+    }
 }

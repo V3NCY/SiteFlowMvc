@@ -60,7 +60,9 @@ public class PagesController : Controller
             Title = title.Trim(),
             Slug = pageSlug,
             BodyHtml = bodyHtml ?? "",
-            Status = status,
+            Status = status == ContentStatus.Published && await CanPublishAsync(website.ClientAccountId)
+                ? ContentStatus.Published
+                : ContentStatus.Draft,
             MetaTitle = metaTitle ?? "",
             MetaDescription = metaDescription ?? "",
             NoIndex = noIndex,
@@ -162,7 +164,9 @@ public class PagesController : Controller
         page.MetaTitle = model.MetaTitle;
         page.MetaDescription = model.MetaDescription;
         page.NoIndex = model.NoIndex;
-        page.Status = model.Status;
+        page.Status = model.Status == ContentStatus.Published && await CanPublishAsync(website.ClientAccountId)
+            ? ContentStatus.Published
+            : ContentStatus.Draft;
         page.UpdatedAtUtc = DateTime.UtcNow;
         page.Language = model.Language == "en" ? "en" : "bg";
         page.ShowInMenu = model.ShowInMenu;
@@ -182,6 +186,17 @@ public class PagesController : Controller
             .Select(x => x.ClientRole)
             .FirstOrDefaultAsync();
         return role is null || ClientRoles.CanEditContent(role);
+    }
+
+    private async Task<bool> CanPublishAsync(int clientAccountId)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return false;
+        var role = await _db.ClientMemberships
+            .Where(x => x.ClientAccountId == clientAccountId && x.UserId == userId)
+            .Select(x => x.ClientRole)
+            .FirstOrDefaultAsync();
+        return role is not null && ClientRoles.CanPublish(role);
     }
 
     private static string Slugify(string value)

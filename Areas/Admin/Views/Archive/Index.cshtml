@@ -1,40 +1,40 @@
 @{
-    ViewData["Title"] = "Скрит архив";
+    ViewData["Title"] = "Архив";
     var websites = ViewBag.Websites as List<Website> ?? new List<Website>();
     var requests = ViewBag.Requests as List<WebsiteRequest> ?? new List<WebsiteRequest>();
     var pendingWebsites = ViewBag.PendingWebsites as List<Website> ?? new List<Website>();
     var pendingRequests = ViewBag.PendingRequests as List<WebsiteRequest> ?? new List<WebsiteRequest>();
+    var deletedTeamOrders = ViewBag.DeletedTeamOrders as List<TeamOrder> ?? new List<TeamOrder>();
     var requesterNames = ViewBag.RequesterNames as Dictionary<string, string> ?? new Dictionary<string, string>();
     var currentUserId = ViewBag.CurrentUserId as string;
+    var canApprove = ViewBag.CanApprove is true;
 }
 
 <div class="hero">
-    <div><h1>Архив и одобрения</h1><p>Действията се изпълняват само след одобрение от друг супер админ. Одобрените записи остават възстановими.</p></div>
+    <div><h1>Архив и одобрения</h1><p>Действията се изпълняват след одобрение от супер администратор. Супер админ може да потвърди и собствено искане, а записите остават възстановими.</p></div>
 </div>
 
 <section class="approval-queue">
     <div class="card-head"><div><h3>Чакащи одобрение</h3><small>@(pendingWebsites.Count + pendingRequests.Count) действия</small></div></div>
     @foreach (var site in pendingWebsites)
     {
-        var isOwn = site.ArchiveRequestedByUserId == currentUserId;
-        <article class="approval-card @(site.PendingArchiveAction == "Delete" ? "delete" : "archive")">
+        <article class="approval-card @(site.PendingArchiveAction == "Delete" ? "delete" : "archive") @(site.ManagedProfile is not null ? "real-site-card" : "")">
             <span class="approval-kind">Сайт</span>
-            <div><strong>@site.ClientAccount.CompanyName</strong><p>@(site.PendingArchiveAction == "Delete" ? "Изтриване" : "Архивиране") · @site.ArchiveReason</p><small>Заявено от @RequesterName(site.ArchiveRequestedByUserId, requesterNames) · @(site.ArchiveRequestedAtUtc?.ToLocalTime().ToString("g") ?? "—")</small></div>
+            <div><strong>@site.ClientAccount.CompanyName</strong>@if (site.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }<p>@(site.PendingArchiveAction == "Delete" ? "Изтриване" : "Архивиране") · @site.ArchiveReason</p><small>Заявено от @RequesterName(site.ArchiveRequestedByUserId, requesterNames) · @(site.ArchiveRequestedAtUtc?.ToLocalTime().ToString("g") ?? "—")</small></div>
             <div class="approval-actions">
-                <form asp-action="Approve" method="post"><input type="hidden" name="entityType" value="website" /><input type="hidden" name="id" value="@site.Id" /><button class="btn btn-primary btn-sm" disabled="@isOwn" title="@(isOwn ? "Друг супер админ трябва да одобри действието" : "Одобри действието")">Одобри</button></form>
-                <form asp-action="Reject" method="post"><input type="hidden" name="entityType" value="website" /><input type="hidden" name="id" value="@site.Id" /><button class="btn btn-light btn-sm">Отхвърли</button></form>
+                <form asp-action="Approve" method="post"><input type="hidden" name="entityType" value="website" /><input type="hidden" name="id" value="@site.Id" /><button class="btn btn-primary btn-sm" disabled="@(!canApprove)" title="@(canApprove ? "Одобри действието" : "Само супер администратор може да одобри")">Одобри</button></form>
+                <form asp-action="Reject" method="post"><input type="hidden" name="entityType" value="website" /><input type="hidden" name="id" value="@site.Id" /><button class="btn btn-light btn-sm" disabled="@(!canApprove)" title="@(canApprove ? "Отхвърли действието" : "Само супер администратор може да отхвърли")">Отхвърли</button></form>
             </div>
         </article>
     }
     @foreach (var request in pendingRequests)
     {
-        var isOwn = request.ArchiveRequestedByUserId == currentUserId;
         <article class="approval-card @(request.PendingArchiveAction == "Delete" ? "delete" : "archive")">
             <span class="approval-kind">Заявка</span>
             <div><strong>REQ-@request.Id.ToString("0000") · @request.CompanyName</strong><p>@(request.PendingArchiveAction == "Delete" ? "Изтриване" : "Архивиране") · @request.ArchiveReason</p><small>Заявено от @RequesterName(request.ArchiveRequestedByUserId, requesterNames) · @(request.ArchiveRequestedAtUtc?.ToLocalTime().ToString("g") ?? "—")</small></div>
             <div class="approval-actions">
-                <form asp-action="Approve" method="post"><input type="hidden" name="entityType" value="request" /><input type="hidden" name="id" value="@request.Id" /><button class="btn btn-primary btn-sm" disabled="@isOwn" title="@(isOwn ? "Друг супер админ трябва да одобри действието" : "Одобри действието")">Одобри</button></form>
-                <form asp-action="Reject" method="post"><input type="hidden" name="entityType" value="request" /><input type="hidden" name="id" value="@request.Id" /><button class="btn btn-light btn-sm">Отхвърли</button></form>
+                <form asp-action="Approve" method="post"><input type="hidden" name="entityType" value="request" /><input type="hidden" name="id" value="@request.Id" /><button class="btn btn-primary btn-sm" disabled="@(!canApprove)" title="@(canApprove ? "Одобри действието" : "Само супер администратор може да одобри")">Одобри</button></form>
+                <form asp-action="Reject" method="post"><input type="hidden" name="entityType" value="request" /><input type="hidden" name="id" value="@request.Id" /><button class="btn btn-light btn-sm" disabled="@(!canApprove)" title="@(canApprove ? "Отхвърли действието" : "Само супер администратор може да отхвърли")">Отхвърли</button></form>
             </div>
         </article>
     }
@@ -42,12 +42,23 @@
 </section>
 
 <section class="card top-gap">
+    <div class="card-head"><div><h3>Изтрити задачи</h3><small>@deletedTeamOrders.Count записа</small></div></div>
+    <div class="table-wrap"><table class="archive-table"><thead><tr><th>Задача</th><th>Отговорник</th><th>Клиент</th><th>Статус</th><th>Дата</th><th></th></tr></thead><tbody>
+    @foreach (var order in deletedTeamOrders)
+    {
+        <tr><td><strong>@order.Title</strong></td><td>@order.AssignedToUser.DisplayName</td><td>@(order.ClientAccount?.CompanyName ?? "Вътрешна задача")</td><td><span class="pill critical">Изтрита</span></td><td>@(order.ArchivedAtUtc?.ToLocalTime().ToString("g") ?? "—")</td><td><form asp-area="Admin" asp-controller="Team" asp-action="RestoreOrder" method="post"><input type="hidden" name="id" value="@order.Id" /><input type="hidden" name="returnTo" value="archive" /><button class="btn btn-light btn-sm" disabled="@(!canApprove)" title="@(canApprove ? "Възстанови задачата" : "Само супер администратор може да възстанови")">Върни</button></form></td></tr>
+    }
+    @if (!deletedTeamOrders.Any()) { <tr><td colspan="6"><div class="empty">Няма изтрити задачи.</div></td></tr> }
+    </tbody></table></div>
+</section>
+
+<section class="card top-gap">
     <div class="card-head"><div><h3>Архивирани сайтове</h3><small>@websites.Count записа</small></div></div>
     <div class="table-wrap"><table class="archive-table"><thead><tr><th>Сайт</th><th>Институция</th><th>Шаблон</th><th>Тип</th><th>Причина</th><th>Дата</th><th></th></tr></thead><tbody>
     @foreach (var site in websites)
     {
-        <tr>
-            <td><strong>@site.Name</strong><small>@site.Domain</small></td>
+        <tr class="@(site.ManagedProfile is not null ? "real-site-row" : "")">
+            <td><strong>@site.Name</strong>@if (site.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }<small>@site.Domain</small></td>
             <td>@site.ClientAccount.CompanyName</td>
             <td>@(site.WebsiteTemplate?.Name ?? "—")</td>
             <td><span class="pill @(site.IsDeleted ? "critical" : "warning")">@(site.IsDeleted ? "Изтрит" : "Архивиран")</span></td>
