@@ -43,6 +43,15 @@
                 <div class="dossier-list-detail dossier-list-last-scan"><span>Последна проверка</span><strong>@(site.LastScanAtUtc?.ToLocalTime().ToString("dd.MM.yyyy, HH:mm") ?? "Няма проверка")</strong></div>
                 <div class="dossier-list-actions">
                     @if (site.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }
+                    <form asp-action="ToggleMonitoring" method="post" class="dossier-monitor-quick">
+                        <input type="hidden" name="id" value="@site.Id" />
+                        <input type="hidden" name="returnTo" value="Dossiers" />
+                        <button type="submit"
+                                class="monitor-quick-button @(site.IsMonitoringEnabled ? site.MaintenanceMode ? "paused" : "active" : "off")"
+                                title="@(site.IsMonitoringEnabled ? "Изключи AI мониторинга" : "Включи AI мониторинга")">
+                            <span>↻</span>@(site.IsMonitoringEnabled ? site.MaintenanceMode ? "AI пауза" : "AI вкл." : "AI изкл.")
+                        </button>
+                    </form>
                     <a class="btn btn-primary btn-sm" asp-action="Dossier" asp-route-id="@site.Id">Отвори досието</a>
                 </div>
             </article>

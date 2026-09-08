@@ -204,6 +204,42 @@ public class WebsitesController : Controller
         return PhysicalFile(physicalPath, asset.ContentType, asset.FileName);
     }
 
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleMonitoring(int id, string? returnTo)
+    {
+        var website = await _db.Websites.FirstOrDefaultAsync(x => x.Id == id && !x.IsArchived && !x.IsDeleted);
+        if (website is null) return NotFound();
+
+        var enabled = !website.IsMonitoringEnabled;
+
+        if (enabled && string.IsNullOrWhiteSpace(website.Domain))
+        {
+            TempData["Toast"] = "Първо задайте домейн на сайта, за да включите AI мониторинга.";
+            return string.Equals(returnTo, "Dossiers", StringComparison.OrdinalIgnoreCase)
+                ? RedirectToAction(nameof(Dossiers))
+                : RedirectToAction(nameof(Dossier), new { id });
+        }
+
+        if (enabled && string.IsNullOrWhiteSpace(website.CheckUrl))
+        {
+            var domain = website.Domain.Trim().TrimEnd('/');
+            website.CheckUrl = domain.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                ? domain
+                : $"https://{domain}";
+        }
+
+        website.IsMonitoringEnabled = enabled;
+        await _db.SaveChangesAsync();
+        TempData["Toast"] = enabled && website.MaintenanceMode
+            ? "AI мониторингът е включен, но е паузиран, докато сайтът е в режим поддръжка."
+            : enabled
+            ? "AI мониторингът е включен. Сайтът вече може да бъде избран от Таблото."
+            : "AI мониторингът е изключен за този сайт.";
+        return string.Equals(returnTo, "Dossiers", StringComparison.OrdinalIgnoreCase)
+            ? RedirectToAction(nameof(Dossiers))
+            : RedirectToAction(nameof(Dossier), new { id });
+    }
+
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {

@@ -68,7 +68,7 @@ public class DashboardController : Controller
     {
         var websites = await _db.Websites.AsNoTracking().Where(x => !x.IsArchived && !x.IsDeleted).ToListAsync();
         var monitorableSites = await _db.Websites.AsNoTracking().Include(x => x.ClientAccount)
-            .Where(x => !x.IsArchived && !x.IsDeleted && !x.MaintenanceMode && x.IsMonitoringEnabled && x.CheckUrl != "")
+            .Where(x => !x.IsArchived && !x.IsDeleted && x.IsMonitoringEnabled && x.CheckUrl != "")
             .OrderBy(x => x.ClientAccount.CompanyName).ToListAsync();
         return new AdminDashboardViewModel
         {

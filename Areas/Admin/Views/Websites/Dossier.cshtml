@@ -52,6 +52,18 @@
                     <div><dt>Краен работен срок</dt><dd>@(Model.ProjectDeadlineUtc?.ToLocalTime().ToString("dd.MM.yyyy") ?? "Не е зададен")</dd></div>
                     <div><dt>Статус на сайта</dt><dd><span class="pill">@DisplayLabels.WebsiteStatusLabel(Model.Website.Status)</span></dd></div>
                     <div><dt>Последна проверка</dt><dd>@(Model.Website.LastScanAtUtc?.ToLocalTime().ToString("dd.MM.yyyy, HH:mm") ?? "Няма проверка")</dd></div>
+                    <div class="dossier-monitor-setting">
+                        <dt>AI мониторинг</dt>
+                        <dd>
+                            <form asp-action="ToggleMonitoring" method="post">
+                                <input type="hidden" name="id" value="@Model.Website.Id" />
+                                <span class="pill @(Model.Website.IsMonitoringEnabled ? "monitor-on" : "monitor-off")">@(Model.Website.IsMonitoringEnabled ? "Включен" : "Изключен")</span>
+                                @if (Model.Website.IsMonitoringEnabled && Model.Website.MaintenanceMode) { <span class="pill monitor-paused">Паузиран</span> }
+                                <button class="btn btn-light btn-sm" type="submit">@(Model.Website.IsMonitoringEnabled ? "Изключи" : "Включи")</button>
+                            </form>
+                            <small>@(Model.Website.IsMonitoringEnabled && Model.Website.MaintenanceMode ? "Режимът поддръжка временно спира проверките. Изключете го от „Настройки и домейн“ за активен мониторинг." : Model.Website.IsMonitoringEnabled ? "Сайтът участва в автоматичните проверки." : "Включете го, за да се появи в избора на Таблото.")</small>
+                        </dd>
+                    </div>
                     <div><dt>Клиентски потребители</dt><dd>@Model.ClientUsers.Count</dd></div>
                 </dl>
             </div>

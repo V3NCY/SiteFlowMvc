@@ -20,14 +20,21 @@
                     <div class="monitor-site-list">
                         @foreach (var site in Model.MonitoringSites)
                         {
-                            <label><input type="checkbox" name="websiteIds" value="@site.Id" data-monitor-site /> <span><strong>@site.ClientAccount.CompanyName</strong><small>@site.Domain</small></span></label>
+                            <label class="@(site.MaintenanceMode ? "monitor-site-paused" : "")">
+                                <input type="checkbox" name="websiteIds" value="@site.Id" data-monitor-site disabled="@(site.MaintenanceMode ? "disabled" : null)" />
+                                <span><strong>@site.ClientAccount.CompanyName</strong><small>@site.Domain@if (site.MaintenanceMode) { <text> · Паузиран: режим поддръжка</text> }</small></span>
+                            </label>
                         }
                     </div>
                     <div class="monitor-picker-actions"><span data-monitor-count>0 избрани</span><button class="btn btn-primary" type="submit" disabled data-monitor-submit>Провери избраните</button></div>
                 }
                 else
                 {
-                    <div class="empty">Няма активни сайтове с включен мониторинг.</div>
+                    <div class="monitor-picker-empty">
+                        <strong>Няма сайтове с включен AI мониторинг.</strong>
+                        <span>Отворете досието на сайт и го включете от секция „Обобщение“.</span>
+                        <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Websites" asp-action="Dossiers">Отвори досиетата</a>
+                    </div>
                 }
             </form>
         </details>
@@ -188,7 +195,7 @@
 <script>
 document.querySelectorAll('.monitor-picker').forEach(function (picker) {
     var all = picker.querySelector('[data-monitor-all]');
-    var sites = Array.from(picker.querySelectorAll('[data-monitor-site]'));
+    var sites = Array.from(picker.querySelectorAll('[data-monitor-site]:not(:disabled)'));
     var count = picker.querySelector('[data-monitor-count]');
     var submit = picker.querySelector('[data-monitor-submit]');
     if (!all || !sites.length || !count || !submit) return;
