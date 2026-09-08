@@ -135,7 +135,7 @@ public class WebsitesController : Controller
             Tasks = tasks,
             Staff = staff,
             ClientUsers = clientUsers,
-            Files = website.MediaAssets.OrderByDescending(x => x.UploadedAtUtc).ToList(),
+            Files = website.MediaAssets.Where(x => x.Folder == MediaAsset.InternalDocumentsFolder).OrderByDescending(x => x.UploadedAtUtc).ToList(),
             Activities = activities,
             CurrentStage = currentStage,
             IsCompleted = isCompleted,
@@ -147,7 +147,7 @@ public class WebsitesController : Controller
     [RequestSizeLimit(MaxUploadBytes)]
     public async Task<IActionResult> UploadDossierFile(int websiteId, IFormFile? file)
     {
-        var website = await _db.Websites.FirstOrDefaultAsync(x => x.Id == websiteId && !x.IsArchived);
+        var website = await _db.Websites.FirstOrDefaultAsync(x => x.Id == websiteId && !x.IsArchived && !x.IsDeleted);
         if (website is null) return NotFound();
         if (file is null || file.Length == 0)
         {
@@ -167,9 +167,8 @@ public class WebsitesController : Controller
             return RedirectToAction(nameof(Dossier), new { id = websiteId });
         }
 
-        var webRoot = _environment.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
-        var relativeFolder = Path.Combine("uploads", website.Id.ToString());
-        var folder = Path.Combine(webRoot, relativeFolder);
+        var relativeFolder = Path.Combine("App_Data", "dossiers", website.Id.ToString());
+        var folder = Path.Combine(_environment.ContentRootPath, relativeFolder);
         Directory.CreateDirectory(folder);
         var storedName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
         var physicalPath = Path.Combine(folder, storedName);
@@ -180,15 +179,29 @@ public class WebsitesController : Controller
         {
             WebsiteId = website.Id,
             FileName = Path.GetFileName(file.FileName),
-            Url = $"/uploads/{website.Id}/{storedName}",
+            Url = $"internal/{website.Id}/{storedName}",
             ContentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
             SizeBytes = file.Length,
             IsOptimized = false,
+            Folder = MediaAsset.InternalDocumentsFolder,
             UploadedAtUtc = DateTime.UtcNow
         });
         await _db.SaveChangesAsync();
         TempData["Toast"] = "Файлът е добавен към клиентското досие.";
         return RedirectToAction(nameof(Dossier), new { id = websiteId });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> DownloadDossierFile(int id)
+    {
+        var asset = await _db.MediaAssets.Include(x => x.Website)
+            .FirstOrDefaultAsync(x => x.Id == id && x.Folder == MediaAsset.InternalDocumentsFolder && !x.Website.IsArchived && !x.Website.IsDeleted);
+        if (asset is null) return NotFound();
+
+        var storedName = Path.GetFileName(asset.Url);
+        var physicalPath = Path.Combine(_environment.ContentRootPath, "App_Data", "dossiers", asset.WebsiteId.ToString(), storedName);
+        if (!System.IO.File.Exists(physicalPath)) return NotFound();
+        return PhysicalFile(physicalPath, asset.ContentType, asset.FileName);
     }
 
     [HttpGet]

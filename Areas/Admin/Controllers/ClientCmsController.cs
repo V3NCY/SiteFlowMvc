@@ -49,9 +49,9 @@ public class ClientCmsController : Controller
         if (website is not null)
         {
             model.PublishedPages = await _db.CmsPages.CountAsync(x => x.WebsiteId == website.Id && x.Status == ContentStatus.Published);
-            model.MediaCount = await _db.MediaAssets.CountAsync(x => x.WebsiteId == website.Id);
+            model.MediaCount = await _db.MediaAssets.CountAsync(x => x.WebsiteId == website.Id && x.Folder != MediaAsset.InternalDocumentsFolder);
             model.Pages = await _db.CmsPages.Where(x => x.WebsiteId == website.Id).OrderBy(x => x.Language).ThenBy(x => x.MenuOrder).ThenBy(x => x.Title).ToListAsync();
-            model.MediaAssets = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id).OrderByDescending(x => x.UploadedAtUtc).ToListAsync();
+            model.MediaAssets = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id && x.Folder != MediaAsset.InternalDocumentsFolder).OrderByDescending(x => x.UploadedAtUtc).ToListAsync();
             model.RecentSubmissions = await _db.FormSubmissions.Where(x => x.WebsiteId == website.Id).OrderByDescending(x => x.CreatedAtUtc).Take(10).ToListAsync();
             model.Backups = await _db.BackupSnapshots.Where(x => x.WebsiteId == website.Id).OrderByDescending(x => x.CreatedAtUtc).Take(10).ToListAsync();
             model.AuditEntries = await _db.CmsAuditEntries.Where(x => x.WebsiteId == website.Id).OrderByDescending(x => x.CreatedAtUtc).Take(30).ToListAsync();

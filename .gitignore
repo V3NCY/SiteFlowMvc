@@ -8,3 +8,4 @@ siteflow.db-shm
 siteflow.db-wal
 siteflow-run*.log
 siteflow-backups/
+App_Data/

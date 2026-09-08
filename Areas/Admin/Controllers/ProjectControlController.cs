@@ -32,7 +32,7 @@ public class ProjectControlController : Controller
         if (website is null) return View(new ProjectControlViewModel { Websites = websites });
 
         var pages = await _db.CmsPages.Where(x => x.WebsiteId == website.Id).ToListAsync();
-        var media = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id).ToListAsync();
+        var media = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id && x.Folder != MediaAsset.InternalDocumentsFolder).ToListAsync();
         var plan = await _db.WebsiteMigrationPlans.FirstOrDefaultAsync(x => x.WebsiteId == website.Id);
         var checklist = await _db.LaunchChecklistItems.Where(x => x.WebsiteId == website.Id).ToListAsync();
         var request = await _db.WebsiteRequests.Include(x => x.AssignedToUser).Where(x => x.WebsiteId == website.Id && !x.IsArchived && !x.IsDeleted).OrderByDescending(x => x.CreatedAtUtc).FirstOrDefaultAsync();
@@ -72,7 +72,7 @@ public class ProjectControlController : Controller
         var website = await _db.Websites.Include(x => x.ClientAccount).FirstOrDefaultAsync(x => x.Id == websiteId && !x.IsArchived && !x.IsDeleted);
         if (website is null) return NotFound();
         var pages = await _db.CmsPages.Where(x => x.WebsiteId == website.Id).ToListAsync();
-        var media = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id).ToListAsync();
+        var media = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id && x.Folder != MediaAsset.InternalDocumentsFolder).ToListAsync();
         var plan = await _db.WebsiteMigrationPlans.FirstOrDefaultAsync(x => x.WebsiteId == website.Id);
         var checklist = await _db.LaunchChecklistItems.Where(x => x.WebsiteId == website.Id).ToListAsync();
         var incidents = await _db.MonitoringIncidents.Where(x => x.WebsiteId == website.Id && x.Status != IncidentStatus.Resolved && x.Status != IncidentStatus.Ignored).ToListAsync();

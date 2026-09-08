@@ -97,7 +97,7 @@ public class BuilderController : Controller
         currentPage ??= pages.FirstOrDefault();
         if (currentPage is null) return null;
 
-        var media = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id).OrderByDescending(x => x.UploadedAtUtc).ToListAsync();
+        var media = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id && x.Folder != MediaAsset.InternalDocumentsFolder).OrderByDescending(x => x.UploadedAtUtc).ToListAsync();
         return new VisualEditorViewModel { Client = client, Website = website, Page = currentPage, Pages = pages, MediaAssets = media };
     }
 

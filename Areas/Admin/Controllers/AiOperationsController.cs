@@ -138,7 +138,7 @@ public class AiOperationsController : Controller
     {
         var websiteId = website?.Id;
         var pages = websiteId.HasValue ? await _db.CmsPages.Where(x => x.WebsiteId == websiteId.Value).ToListAsync() : new List<CmsPage>();
-        var media = websiteId.HasValue ? await _db.MediaAssets.Where(x => x.WebsiteId == websiteId.Value).ToListAsync() : new List<MediaAsset>();
+        var media = websiteId.HasValue ? await _db.MediaAssets.Where(x => x.WebsiteId == websiteId.Value && x.Folder != MediaAsset.InternalDocumentsFolder).ToListAsync() : new List<MediaAsset>();
         var documents = websiteId.HasValue ? await _db.PortalContentItems.CountAsync(x => x.WebsiteId == websiteId.Value && x.Type == "Document") : 0;
         var plan = websiteId.HasValue ? await _db.WebsiteMigrationPlans.FirstOrDefaultAsync(x => x.WebsiteId == websiteId.Value) : null;
         var progress = ProgressFor(request.Status);

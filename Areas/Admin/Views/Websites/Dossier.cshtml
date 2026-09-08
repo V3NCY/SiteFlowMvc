@@ -172,7 +172,8 @@
         </section>
 
         <section class="card">
-            <div class="card-head"><div><h3>Файлове към обекта</h3><small>Технически файлове и материали за сайта.</small></div></div>
+            <div class="card-head"><div><h3>Вътрешни документи</h3><small>Договори, анекси, приемо-предавателни протоколи и служебни файлове.</small></div></div>
+            <div class="dossier-private-note"><strong>Само за екипа</strong><span>Документите в тази секция не се публикуват в сайта и не са видими за клиента.</span></div>
             <form asp-action="UploadDossierFile" method="post" enctype="multipart/form-data" class="dossier-upload-form">
                 <input type="hidden" name="websiteId" value="@Model.Website.Id" />
                 <label class="btn btn-light btn-sm" for="dossierFile">Качи файл</label>
@@ -181,15 +182,14 @@
             <div class="dossier-file-list">
                 @foreach (var file in Model.Files.Take(5))
                 {
-                    <a href="@file.Url" target="_blank">
+                    <a asp-action="DownloadDossierFile" asp-route-id="@file.Id">
                         <span>@FileType(file)</span>
                         <div><strong>@file.FileName</strong><small>@FormatBytes(file.SizeBytes) · @file.UploadedAtUtc.ToLocalTime().ToString("dd.MM.yyyy, HH:mm")</small></div>
                         <b>⋮</b>
                     </a>
                 }
-                @if (!Model.Files.Any()) { <div class="empty">Няма добавени файлове.</div> }
+                @if (!Model.Files.Any()) { <div class="empty">Няма добавени вътрешни документи.</div> }
             </div>
-            <a class="dossier-all-link" asp-area="Admin" asp-controller="ClientCms" asp-action="Index" asp-route-clientId="@Model.Client.Id">Виж цялата галерия →</a>
         </section>
     </aside>
 </div>

@@ -4,6 +4,8 @@ namespace SiteFlow.Models;
 
 public class MediaAsset
 {
+    public const string InternalDocumentsFolder = "Вътрешни документи";
+
     public int Id { get; set; }
     public int WebsiteId { get; set; }
     public Website Website { get; set; } = null!;

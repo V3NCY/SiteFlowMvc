@@ -32,7 +32,7 @@ public class MediaController : Controller
         var website = await _currentClient.GetPrimaryWebsiteAsync();
         if (website is null) return NotFound();
         ViewBag.CanEdit = await CanEditContentAsync(website.ClientAccountId);
-        return View(await _db.MediaAssets.Where(x => x.WebsiteId == website.Id).OrderByDescending(x => x.UploadedAtUtc).ToListAsync());
+        return View(await _db.MediaAssets.Where(x => x.WebsiteId == website.Id && x.Folder != MediaAsset.InternalDocumentsFolder).OrderByDescending(x => x.UploadedAtUtc).ToListAsync());
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -90,7 +90,9 @@ public class MediaController : Controller
         var website = await _currentClient.GetPrimaryWebsiteAsync();
         if (website is null) return NotFound();
         if (!await CanEditContentAsync(website.ClientAccountId)) return Forbid();
-        var asset = await _db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id && x.WebsiteId == website.Id);
+        var asset = await _db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id
+            && x.WebsiteId == website.Id
+            && x.Folder != MediaAsset.InternalDocumentsFolder);
         if (asset is null) return NotFound();
         asset.Folder = string.IsNullOrWhiteSpace(folder) ? "Общи" : folder.Trim();
         asset.Tags = tags?.Trim() ?? string.Empty;
@@ -107,7 +109,9 @@ public class MediaController : Controller
         if (website is null) return NotFound();
         if (!await CanEditContentAsync(website.ClientAccountId)) return Forbid();
 
-        var asset = await _db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id && x.WebsiteId == website.Id);
+        var asset = await _db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id
+            && x.WebsiteId == website.Id
+            && x.Folder != MediaAsset.InternalDocumentsFolder);
         if (asset is null) return NotFound();
         _db.MediaAssets.Remove(asset);
         await _db.SaveChangesAsync();

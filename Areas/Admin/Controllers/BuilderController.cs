@@ -284,7 +284,7 @@ public class BuilderController : Controller
             Website = website,
             Page = currentPage,
             Pages = pages,
-            MediaAssets = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id).OrderByDescending(x => x.UploadedAtUtc).ToListAsync(),
+            MediaAssets = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id && x.Folder != MediaAsset.InternalDocumentsFolder).OrderByDescending(x => x.UploadedAtUtc).ToListAsync(),
             Templates = await _db.WebsiteTemplates.Where(x => x.IsPublished).OrderBy(x => x.Name).ToListAsync(),
             IsSuperAdmin = true,
             ClientUsersCount = await _db.ClientMemberships.CountAsync(x => x.ClientAccountId == website.ClientAccountId),

@@ -34,7 +34,7 @@ public class DashboardController : Controller
             Website = website,
             PublishedPages = await _db.CmsPages.CountAsync(x => x.WebsiteId == website.Id && x.Status == ContentStatus.Published),
             DraftPages = await _db.CmsPages.CountAsync(x => x.WebsiteId == website.Id && x.Status == ContentStatus.Draft),
-            MediaCount = await _db.MediaAssets.CountAsync(x => x.WebsiteId == website.Id),
+            MediaCount = await _db.MediaAssets.CountAsync(x => x.WebsiteId == website.Id && x.Folder != MediaAsset.InternalDocumentsFolder),
             FormSubmissions = await _db.FormSubmissions.CountAsync(x => x.WebsiteId == website.Id && !x.IsSpam),
             UnprocessedSubmissions = await _db.FormSubmissions.CountAsync(x => x.WebsiteId == website.Id && !x.IsSpam && x.Status != "Done" && x.Status != "Resolved"),
             NewsCount = contentCounts.GetValueOrDefault("News"),

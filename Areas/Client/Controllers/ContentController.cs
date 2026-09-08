@@ -53,7 +53,7 @@ public class ContentController : Controller
             Type = normalizedType,
             Items = items,
             EditingItem = editId.HasValue ? items.FirstOrDefault(x => x.Id == editId.Value) : null,
-            Images = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id && x.ContentType.StartsWith("image")).OrderByDescending(x => x.UploadedAtUtc).Take(60).ToListAsync(),
+            Images = await _db.MediaAssets.Where(x => x.WebsiteId == website.Id && x.Folder != MediaAsset.InternalDocumentsFolder && x.ContentType.StartsWith("image")).OrderByDescending(x => x.UploadedAtUtc).Take(60).ToListAsync(),
             CanEdit = await CanEditContentAsync(client.Id),
             NewsCount = counts.GetValueOrDefault("News"),
             EventCount = counts.GetValueOrDefault("Event"),
