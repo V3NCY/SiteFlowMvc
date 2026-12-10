@@ -11,6 +11,7 @@ public class PaymentsViewModel
     public int DueSoonCount { get; set; }
     public int OverdueCount { get; set; }
     public int UnknownCount { get; set; }
+    public Dictionary<int, ContractTermination> Terminations { get; set; } = new();
 }
 
 public class PaymentSiteRowViewModel

@@ -1,0 +1,59 @@
+@{
+    ViewData["Title"] = "Качество на сайтовете";
+}
+
+<div class="hero">
+    <div>
+        <h1>Качество на сайтовете</h1>
+        <p>Проверете HTML кода на страница от WordPress или SiteFlow.</p>
+    </div>
+</div>
+
+<section class="card" aria-labelledby="quality-input-title">
+    <div class="card-head">
+        <div>
+            <h2 id="quality-input-title">Страница за проверка</h2>
+            <small>Изберете HTML файл или поставете пълния изходен код на страницата. Проверката се изпълнява в браузъра.</small>
+        </div>
+    </div>
+    <div class="form-stack">
+        <label for="quality-file">HTML файл до 2 MB</label>
+        <input class="input" id="quality-file" type="file" accept=".html,.htm,text/html" />
+
+        <label for="quality-html">Изходен HTML код</label>
+        <textarea class="input" id="quality-html" rows="8" maxlength="2000000" spellcheck="false" placeholder="Поставете кода от „Преглед на изходния код на страницата“"></textarea>
+
+        <label for="quality-language">Очакван език на страницата</label>
+        <select class="input" id="quality-language">
+            <option value="bg">Български</option>
+            <option value="en">Английски</option>
+            <option value="">Според съдържанието на страницата</option>
+        </select>
+
+        <div class="actions">
+            <button class="btn btn-primary" id="quality-check" type="button">Провери страницата</button>
+        </div>
+        <p class="field-help" id="quality-message" role="status"></p>
+    </div>
+</section>
+
+<section class="card top-gap" id="quality-results" aria-labelledby="quality-results-title" hidden>
+    <div class="card-head">
+        <div>
+            <h2 id="quality-results-title">Резултат от проверката</h2>
+            <small>Резултатите обхващат подадения HTML. Предвидете отделен преглед с клавиатура и екранен четец.</small>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th scope="col">Проверка</th><th scope="col">Резултат</th><th scope="col">Какво да прегледате</th></tr>
+            </thead>
+            <tbody id="quality-findings"></tbody>
+        </table>
+    </div>
+</section>
+
+@section Scripts {
+    <script src="~/js/site-quality.js" asp-append-version="true" defer></script>
+}

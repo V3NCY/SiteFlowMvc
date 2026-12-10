@@ -21,6 +21,7 @@
             <a asp-action="Index" asp-route-status="overdue" class="@(Model.Status == "overdue" ? "active" : "")">Просрочени</a>
             <a asp-action="Index" asp-route-status="due-soon" class="@(Model.Status == "due-soon" ? "active" : "")">Предстоящи</a>
             <a asp-action="Index" asp-route-status="paid" class="@(Model.Status == "paid" ? "active" : "")">Платени</a>
+            <a asp-action="Index" asp-route-status="notice" class="@(Model.Status == "notice" ? "active" : "")">В предизвестие (@Model.Terminations.Count)</a>
         </div>
         <form method="get" class="payment-search">
             <input type="hidden" name="status" value="@Model.Status" />
@@ -39,7 +40,7 @@
                 var nextDue = profile.PaidThroughDate?.Date.AddDays(1);
                 var initialDate = profile.PaidThroughDate?.ToString("yyyy-MM-dd") ?? DateTime.Today.ToString("yyyy-MM-dd");
                 <tr class="payment-row @row.Status">
-                    <td><strong>@profile.Website.ClientAccount.CompanyName</strong><span class="real-site-badge">Реален сайт</span><small>@profile.Website.Domain · @profile.Location</small></td>
+                    <td><strong>@profile.Website.ClientAccount.CompanyName</strong><span class="real-site-badge">Реален сайт</span>@if (Model.Terminations.TryGetValue(profile.WebsiteId, out var rowTermination)) { <span class="term-badge" title="Последно плащане до края на договора">Предизвестие до @rowTermination.EffectiveDate.ToString("dd.MM.yyyy")</span> }<small>@profile.Website.Domain · @profile.Location</small></td>
                     <td><strong>@(string.IsNullOrWhiteSpace(profile.MonthlyFeeText) ? "За проверка" : profile.MonthlyFeeText)</strong></td>
                     <td><strong>@(profile.PaidThroughDate?.ToString("dd.MM.yyyy") ?? "Няма точна дата")</strong>@if (!string.IsNullOrWhiteSpace(profile.PaidUntil)) { <small>Импорт: @profile.PaidUntil</small> }</td>
                     <td>@(nextDue?.ToString("dd.MM.yyyy") ?? "—")</td>

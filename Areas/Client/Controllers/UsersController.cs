@@ -124,7 +124,7 @@ public class UsersController : Controller
             .Where(x => x.ClientAccountId == clientAccountId && x.UserId == userId)
             .Select(x => x.ClientRole)
             .FirstOrDefaultAsync();
-        return role is null || ClientRoles.CanManageUsers(role);
+        return role is not null && ClientRoles.CanManageUsers(role);
     }
 
     private static string NormalizeAssignableRole(string role) => ClientRoles.AssignableRoles.Contains(role) ? role : ClientRoles.Editor;

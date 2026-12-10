@@ -184,6 +184,12 @@
         </div>
 
         <div class="tab-panel" id="tab-users">
+            @{ var hasSiteOwner = Model.Memberships.Any(x => x.ClientRole == ClientRoles.SiteOwner); }
+            <div class="client-access-intro">
+                <div><span>01</span><strong>Главен администратор</strong><small>Първият клиентски достъп управлява съдържанието и потребителите само на този сайт.</small></div>
+                <div><span>02</span><strong>Добавяне на колеги</strong><small>Клиентът може да добави администратори, редактори или потребители само за преглед.</small></div>
+                <div><span>03</span><strong>SiteFlow контрол</strong><small>Клиентските роли никога не дават достъп до вътрешната админ част.</small></div>
+            </div>
             <div class="grid two">
                 <div>
                     <h3>Клиентски входове</h3>
@@ -206,10 +212,11 @@
                         <input type="hidden" name="clientId" value="@Model.SelectedClient.Id" />
                         <label>Име</label><input class="input" name="displayName" placeholder="Мария Иванова" />
                         <label>Имейл за вход</label><input class="input" name="email" type="email" required /><label>Потребителско име</label><input class="input" name="username" placeholder="maria.ivanova" />
-                        <label>CMS роля</label><select class="input" name="clientRole">@foreach (var role in ClientRoles.AssignableRoles) { <option value="@role">@ClientRoles.Label(role)</option> }</select>
+                        <label>CMS роля</label><select class="input" name="clientRole">@if (!hasSiteOwner) { <option value="@ClientRoles.SiteOwner">@ClientRoles.Label(ClientRoles.SiteOwner) — първи достъп</option> }@foreach (var role in ClientRoles.AssignableRoles) { <option value="@role">@ClientRoles.Label(role)</option> }</select>
                         <label>Временна парола</label><input class="input" name="temporaryPassword" type="text" required placeholder="Поне 8 символа, главна/малка буква, цифра и символ" />
                         <button class="btn btn-primary top-gap">Създай вход</button>
                     </form>
+                    <div class="notice">Потребителят влиза с имейла или потребителското име и временната парола. След създаване паролата не може да бъде видяна от екипа.</div>
                 </div>
             </div>
         </div>

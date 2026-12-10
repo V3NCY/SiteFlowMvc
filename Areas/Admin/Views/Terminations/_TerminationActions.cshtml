@@ -1,0 +1,47 @@
+@model ContractTermination
+@{
+    var t = Model;
+    var returnUrl = ViewData["ReturnUrl"] as string ?? Context.Request.Path + Context.Request.QueryString;
+    var isAdmin = User.IsInRole("Admin");
+    var next = t.Stage switch { TerminationStages.Received => TerminationStages.Retention, TerminationStages.Retention => TerminationStages.Handover, _ => null };
+}
+@if (t.IsOpen)
+{
+    <div class="svc-actions">
+        @if (next is not null)
+        {
+            <form asp-area="Admin" asp-controller="Terminations" asp-action="Move" method="post">
+                <input type="hidden" name="id" value="@t.Id" /><input type="hidden" name="stage" value="@next" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                <button class="btn btn-primary btn-sm" title="@TerminationStages.Hint(next)">→ @TerminationStages.Label(next)</button>
+            </form>
+        }
+        else if (isAdmin)
+        {
+            <form asp-area="Admin" asp-controller="Terminations" asp-action="Complete" method="post" onsubmit="return confirm('Да приключим ли договора? Сайтът ще бъде @(t.EndAction == TerminationEndActions.Delete ? "маркиран за изтриване" : "архивиран") (може да се възстанови от „Архив“), а всички услуги – прекратени.')">
+                <input type="hidden" name="id" value="@t.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                <button class="btn btn-primary btn-sm">Приключи и архивирай</button>
+            </form>
+        }
+        <details class="svc-pop">
+            <summary class="btn btn-light btn-sm">Оттегли</summary>
+            <form asp-area="Admin" asp-controller="Terminations" asp-action="Withdraw" method="post" class="form-stack">
+                <input type="hidden" name="id" value="@t.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                <label>Как се договорихте?<input class="input" name="note" placeholder="10% отстъпка, преминава на Стандарт..." /></label>
+                <small>Клиентът остава: услугите се възстановяват, задачите по предаването се затварят.</small>
+                <button class="btn btn-primary btn-sm">Оттегли предизвестието</button>
+            </form>
+        </details>
+        <details class="svc-pop">
+            <summary class="btn btn-light btn-sm">Редактирай</summary>
+            <form asp-area="Admin" asp-controller="Terminations" asp-action="Update" method="post" class="form-stack">
+                <input type="hidden" name="id" value="@t.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                <label>Договорът спира на<input class="input" type="date" name="effectiveDate" value="@t.EffectiveDate.ToString("yyyy-MM-dd")" /></label>
+                <label>Причина<select class="input" name="reason">@foreach (var r in TerminationReasons.All) { <option value="@r" selected="@(t.Reason == r ? "selected" : null)">@TerminationReasons.Label(r)</option> }</select></label>
+                <label>Подробности<input class="input" name="reasonDetails" value="@t.ReasonDetails" /></label>
+                <label>След края<select class="input" name="endAction">@foreach (var a in TerminationEndActions.All) { <option value="@a" selected="@(t.EndAction == a ? "selected" : null)">@TerminationEndActions.Label(a)</option> }</select></label>
+                <label>Бележки<textarea class="input" name="notes" rows="2">@t.Notes</textarea></label>
+                <button class="btn btn-primary btn-sm">Запази</button>
+            </form>
+        </details>
+    </div>
+}

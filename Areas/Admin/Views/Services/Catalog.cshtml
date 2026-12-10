@@ -1,0 +1,67 @@
+@model AdminServiceCatalogViewModel
+@{
+    ViewData["Title"] = "Каталог с услуги";
+    var e = Model.Editing;
+    var editFeatures = SiteFlow.Services.ServiceSubscriptionService.SplitFeatures(e?.FeatureKey).ToHashSet();
+    var isAdmin = User.IsInRole("Admin");
+}
+
+<div class="dossier-breadcrumb"><a asp-action="Index">Услуги</a><span>/</span><strong>Каталог</strong></div>
+<div class="hero">
+    <div><h1>Каталог с услуги</h1><p>Пакети, добавки и еднократни услуги, които клиентите виждат в портала си. „Заключва функция“ скрива съответния модул в портала за клиенти без активна услуга.</p></div>
+</div>
+
+<div class="grid two svc-catalog-layout">
+    <section class="card">
+        <div class="card-head"><div><h3>Услуги</h3><small>@Model.Offerings.Count в каталога</small></div></div>
+        <div class="table-wrap">
+            <table class="svc-table">
+                <thead><tr><th>Услуга</th><th>Цена</th><th>Отключва</th><th>Активни</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var o in Model.Offerings)
+                {
+                    <tr class="@(o.IsActive ? "" : "svc-inactive")">
+                        <td><strong>@o.Name</strong><small>@ServiceCategories.Label(o.Category) · <code>@o.Code</code>@(o.IsActive ? "" : " · скрита")</small></td>
+                        <td>@o.Price.ToString("0.00") @o.Currency <small>@BillingPeriods.Label(o.BillingPeriod)</small></td>
+                        <td>
+                            @foreach (var f in SiteFlow.Services.ServiceSubscriptionService.SplitFeatures(o.FeatureKey)) { <span class="pill">@ServiceFeatures.Label(f)</span> }
+                            @if (o.LocksFeature) { <small class="svc-lock">🔒 заключва</small> }
+                        </td>
+                        <td>@(Model.ActiveCounts.GetValueOrDefault(o.Id))</td>
+                        <td>@if (isAdmin) { <a class="btn btn-light btn-sm" asp-action="Catalog" asp-route-editId="@o.Id">Редактирай</a> }</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @if (isAdmin)
+    {
+        <section class="card">
+            <div class="card-head"><div><h3>@(e is null ? "Нова услуга" : $"Редакция: {e.Name}")</h3><small>Промяна на цената важи за новите заявки; активните запазват договорената цена.</small></div>@if (e is not null) { <a class="btn btn-light btn-sm" asp-action="Catalog">Нова</a> }</div>
+            <form asp-action="SaveOffering" method="post" class="form-stack">
+                <input type="hidden" name="id" value="@e?.Id" />
+                <label>Име<input class="input" name="name" value="@e?.Name" required /></label>
+                <label>Код (уникален, латиница)<input class="input" name="code" value="@e?.Code" required placeholder="addon-chatbot" /></label>
+                <label>Вид<select class="input" name="category">@foreach (var c in ServiceCategories.All) { <option value="@c" selected="@(e?.Category == c ? "selected" : null)">@ServiceCategories.Label(c)</option> }</select></label>
+                <div class="payment-amount">
+                    <label>Цена (EUR)<input class="input" type="number" step="0.01" min="0" name="price" value="@(e?.Price.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "0")" /></label>
+                    <label>Плащане<select class="input" name="billingPeriod">@foreach (var p in BillingPeriods.All) { <option value="@p" selected="@(e?.BillingPeriod == p ? "selected" : null)">@BillingPeriods.Label(p)</option> }</select></label>
+                </div>
+                <label>Описание<textarea class="input" name="description" rows="3">@e?.Description</textarea></label>
+                <fieldset class="svc-features">
+                    <legend>Отключва функции в портала</legend>
+                    @foreach (var f in ServiceFeatures.All)
+                    {
+                        <label class="checkbox"><input type="checkbox" name="features" value="@f" checked="@(editFeatures.Contains(f) ? "checked" : null)" /> @ServiceFeatures.Label(f)</label>
+                    }
+                </fieldset>
+                <label class="checkbox"><input type="checkbox" name="locksFeature" value="true" checked="@(e?.LocksFeature == true ? "checked" : null)" /> Заключва функцията за клиенти без тази услуга</label>
+                <label class="checkbox"><input type="checkbox" name="isActive" value="true" checked="@(e is null || e.IsActive ? "checked" : null)" /> Видима в каталога</label>
+                <label>Подредба<input class="input" type="number" name="sortOrder" value="@(e?.SortOrder ?? 500)" /></label>
+                <button class="btn btn-primary">Запази</button>
+            </form>
+        </section>
+    }
+</div>

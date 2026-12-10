@@ -1,0 +1,127 @@
+@model ClientServicesViewModel
+@{
+    ViewData["Title"] = "Услуги";
+    var open = Model.Subscriptions.Where(x => SubscriptionStatuses.Open.Contains(x.Status)).ToList();
+    var openByOffering = open.GroupBy(x => x.ServiceOfferingId).ToDictionary(x => x.Key, x => x.First());
+    var past = Model.Subscriptions.Where(x => !SubscriptionStatuses.Open.Contains(x.Status)).Take(10).ToList();
+    var groups = new[] { ServiceCategories.AddOn, ServiceCategories.OneTime };
+    var groupTitles = new Dictionary<string, string> { [ServiceCategories.Package] = "Пакети", [ServiceCategories.AddOn] = "Добавки", [ServiceCategories.OneTime] = "Еднократни услуги" };
+}
+
+<div class="hero">
+    <div><h1>Услуги</h1><p>Допълнителни модули и услуги извън вашия пакет (какво е включено в пакета вижте в <a asp-controller="Corrections" asp-action="Index">Пакет и корекции</a>). След заявка ще получите фактура; услугата се активира веднага щом плащането бъде потвърдено. Можете да я откажете по всяко време – остава активна до края на платения период.</p></div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.HighlightFeature))
+{
+    <div class="svc-locked-banner">🔒 Модулът „@ServiceFeatures.Label(Model.HighlightFeature)“ е част от платена услуга. Заявете я по-долу, за да го отключите.</div>
+}
+@if (!Model.CanManage)
+{
+    <div class="svc-locked-banner">Само главният администратор и клиентските администратори могат да заявяват и отказват услуги.</div>
+}
+
+<section class="card">
+    <div class="card-head"><div><h3>Моите услуги</h3><small>@open.Count активни или заявени</small></div></div>
+    @if (open.Any())
+    {
+        <div class="table-wrap"><table class="svc-table">
+            <thead><tr><th>Услуга</th><th>Цена</th><th>Статус</th><th>Платено до</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var s in open)
+            {
+                <tr>
+                    <td><strong>@s.ServiceOffering.Name</strong><small>@ServiceCategories.Label(s.ServiceOffering.Category)</small></td>
+                    <td>@s.Price.ToString("0.00") @s.Currency <small>@BillingPeriods.Label(s.BillingPeriod)</small></td>
+                    <td><span class="svc-status @SubscriptionStatuses.CssClass(s.Status)">@SubscriptionStatuses.Label(s.Status)</span></td>
+                    <td>@(s.PaidThroughDate?.ToString("dd.MM.yyyy") ?? "—")</td>
+                    <td>
+                        @if (Model.CanManage)
+                        {
+                            if (s.Status == SubscriptionStatuses.Cancelling)
+                            {
+                                <form asp-action="KeepActive" method="post"><input type="hidden" name="id" value="@s.Id" /><button class="btn btn-light btn-sm">Запази услугата</button></form>
+                            }
+                            else
+                            {
+                                <form asp-action="Cancel" method="post" onsubmit="return confirm('@(s.Status is SubscriptionStatuses.Requested or SubscriptionStatuses.AwaitingPayment ? "Да оттеглим ли заявката?" : "Да откажем ли услугата? Тя ще остане активна до края на платения период.")')">
+                                    <input type="hidden" name="id" value="@s.Id" />
+                                    <button class="btn btn-light btn-sm">@(s.Status is SubscriptionStatuses.Requested or SubscriptionStatuses.AwaitingPayment ? "Оттегли заявката" : "Откажи")</button>
+                                </form>
+                            }
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    else { <div class="empty">Все още нямате допълнителни услуги.</div> }
+</section>
+
+<form asp-action="Order" method="post" id="svc-order-form">
+@foreach (var group in groups)
+{
+    var items = Model.Catalog.Where(x => x.Category == group).ToList();
+    if (!items.Any()) { continue; }
+    <h2 class="svc-group-title">@groupTitles[group]</h2>
+    <div class="svc-grid">
+        @foreach (var o in items)
+        {
+            var features = SiteFlow.Services.ServiceSubscriptionService.SplitFeatures(o.FeatureKey).ToList();
+            var highlighted = !string.IsNullOrWhiteSpace(Model.HighlightFeature) && features.Contains(Model.HighlightFeature);
+            openByOffering.TryGetValue(o.Id, out var current);
+            <article class="svc-card @(highlighted ? "svc-highlight" : "") @(group == ServiceCategories.Package ? "svc-package" : "")">
+                <div class="svc-card-head"><h3>@o.Name</h3>@if (current is not null) { <span class="svc-status @SubscriptionStatuses.CssClass(current.Status)">@SubscriptionStatuses.Label(current.Status)</span> }</div>
+                <div class="svc-price"><strong>@o.Price.ToString("0.00") €</strong><span>@BillingPeriods.PriceSuffix(o.BillingPeriod)</span>@if (o.BillingPeriod == BillingPeriods.OneTime) { <span>еднократно</span> }</div>
+                <p>@o.Description</p>
+                @if (features.Any()) { <div class="svc-feature-list">@foreach (var f in features) { <span class="pill">@ServiceFeatures.Label(f)</span> }</div> }
+                @if (current is null && Model.CanManage)
+                {
+                    <label class="svc-pick"><input type="checkbox" name="offeringIds" value="@o.Id" data-price="@o.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-period="@o.BillingPeriod" /> Избери</label>
+                }
+            </article>
+        }
+    </div>
+}
+@if (Model.CanManage)
+{
+    <div class="svc-order-bar" id="svc-order-bar" hidden>
+        <div><strong id="svc-order-count">0 избрани</strong><small id="svc-order-total"></small></div>
+        <input class="input" name="note" placeholder="Бележка (по желание): данни за фактура, желана дата..." />
+        <button class="btn btn-primary">Заяви избраните</button>
+    </div>
+}
+</form>
+<script>
+// Several services can be ticked and requested together; the bar shows the count and the totals.
+(() => {
+    const form = document.getElementById('svc-order-form'), bar = document.getElementById('svc-order-bar');
+    if (!form || !bar) return;
+    const update = () => {
+        const picked = [...form.querySelectorAll('input[name="offeringIds"]:checked')];
+        const sum = period => picked.filter(x => x.dataset.period === period).reduce((t, x) => t + parseFloat(x.dataset.price), 0);
+        const parts = [['Monthly', '/месец'], ['Yearly', '/година'], ['OneTime', ' еднократно']]
+            .map(([p, s]) => sum(p) > 0 ? sum(p).toFixed(2) + ' €' + s : null).filter(Boolean);
+        bar.hidden = picked.length === 0;
+        document.getElementById('svc-order-count').textContent = picked.length === 1 ? '1 избрана услуга' : picked.length + ' избрани услуги';
+        document.getElementById('svc-order-total').textContent = parts.join(' · ');
+        form.querySelectorAll('.svc-card').forEach(card => card.classList.toggle('svc-picked', !!card.querySelector('input[name="offeringIds"]:checked')));
+    };
+    form.addEventListener('change', update);
+    update();
+})();
+</script>
+
+@if (past.Any())
+{
+    <section class="card top-gap">
+        <div class="card-head"><div><h3>Предишни услуги</h3></div></div>
+        <div class="table-wrap"><table class="svc-table"><tbody>
+        @foreach (var s in past)
+        {
+            <tr><td><strong>@s.ServiceOffering.Name</strong></td><td><span class="svc-status @SubscriptionStatuses.CssClass(s.Status)">@SubscriptionStatuses.Label(s.Status)</span></td><td>@(s.EndedAtUtc?.ToLocalTime().ToString("dd.MM.yyyy") ?? s.PaidThroughDate?.ToString("dd.MM.yyyy") ?? "")</td></tr>
+        }
+        </tbody></table></div>
+    </section>
+}

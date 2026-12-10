@@ -116,11 +116,18 @@ public class ClientCmsController : Controller
         return RedirectToAction(nameof(Index), new { clientId = client.Id });
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateClientUser(int clientId, string email, string? username, string displayName, string clientRole, string temporaryPassword)
     {
         var client = await _db.ClientAccounts.FindAsync(clientId);
         if (client is null) return NotFound();
+
+        clientRole = NormalizeClientRole(clientRole);
+        if (clientRole == ClientRoles.SiteOwner && await _db.ClientMemberships.AnyAsync(x => x.ClientAccountId == clientId && x.ClientRole == ClientRoles.SiteOwner))
+        {
+            TempData["Toast"] = "Този сайт вече има главен клиентски администратор.";
+            return Redirect($"{Url.Action(nameof(Index), new { clientId })}#tab-users");
+        }
 
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(temporaryPassword))
         {
@@ -138,7 +145,7 @@ public class ClientCmsController : Controller
                 EmailConfirmed = true,
                 DisplayName = string.IsNullOrWhiteSpace(displayName) ? email.Trim() : displayName.Trim(),
                 Department = "Client",
-                JobTitle = ClientRoles.Label(NormalizeClientRole(clientRole)),
+                JobTitle = ClientRoles.Label(clientRole),
                 IsActive = true
             };
             var created = await _userManager.CreateAsync(user, temporaryPassword);
@@ -158,16 +165,16 @@ public class ClientCmsController : Controller
             {
                 ClientAccountId = clientId,
                 UserId = user.Id,
-                ClientRole = NormalizeClientRole(clientRole)
+                ClientRole = clientRole
             });
             await _db.SaveChangesAsync();
         }
 
         TempData["Toast"] = "Клиентският вход е създаден и свързан с този CMS.";
-        return RedirectToAction(nameof(Index), new { clientId });
+        return Redirect($"{Url.Action(nameof(Index), new { clientId })}#tab-users");
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateClientUser(int membershipId, string clientRole, bool isActive)
     {
         var membership = await _db.ClientMemberships.Include(x => x.User).FirstOrDefaultAsync(x => x.Id == membershipId);
@@ -186,7 +193,7 @@ public class ClientCmsController : Controller
             TempData["Toast"] = "Главният клиентски админ се контролира само от SiteFlow super admin процес.";
         }
 
-        return RedirectToAction(nameof(Index), new { clientId = membership.ClientAccountId });
+        return Redirect($"{Url.Action(nameof(Index), new { clientId = membership.ClientAccountId })}#tab-users");
     }
 
     [HttpPost, ValidateAntiForgeryToken]

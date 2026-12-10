@@ -14,7 +14,7 @@
 <div class="dossier-breadcrumb"><a asp-action="Dossiers">Досиета</a><span>/</span><strong>Клиентско досие</strong></div>
 <div class="dossier-hero">
     <div>
-        <div class="dossier-title-line"><h1>@Model.Client.CompanyName</h1><span class="pill @DossierStatusClass(Model)">@DossierStatusLabel(Model)</span>@if (Model.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }</div>
+        <div class="dossier-title-line"><h1>@Model.Client.CompanyName</h1><span class="pill @DossierStatusClass(Model)">@DossierStatusLabel(Model)</span>@if (Model.Termination is not null) { <a class="term-badge" href="#termination">Предизвестие</a> }@if (Model.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }</div>
         <p>
             @if (!string.IsNullOrWhiteSpace(Model.Request?.NeispuoCode)) { <span>НЕИСПУО: @Model.Request.NeispuoCode</span> }
             <span>Контакт: @(string.IsNullOrWhiteSpace(Model.Client.ContactName) ? Model.Request?.ContactName ?? "не е посочен" : Model.Client.ContactName)</span>
@@ -26,9 +26,43 @@
     </div>
     <div class="hero-actions">
         <a class="btn btn-light" href="@publicUrl" target="_blank" rel="noopener">Отвори сайта</a>
+        <a class="btn btn-light" asp-controller="SiteAccounts" asp-action="Index" asp-route-websiteId="@Model.Website.Id">Акаунти и достъпи</a>
         <a class="btn btn-primary" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id">Визуален редактор</a>
     </div>
 </div>
+
+@if (Model.Termination is { } term)
+{
+    var termUrl = Url.Action("Dossier", new { id = Model.Website.Id }) + "#termination";
+    <section class="term-banner @(term.DaysLeft < 0 ? "term-overdue" : term.DaysLeft <= 3 ? "term-critical" : term.DaysLeft <= 14 ? "term-soon" : "")" id="termination">
+        <div class="term-banner-main">
+            <strong>Предизвестие – договорът изтича на @term.EffectiveDate.ToString("dd.MM.yyyy")</strong>
+            <span>@(term.DaysLeft < 0 ? $"Срокът изтече преди {-term.DaysLeft} дни" : term.DaysLeft == 0 ? "Изтича днес" : $"Остават {term.DaysLeft} дни") · Етап: <b>@TerminationStages.Label(term.Stage)</b> · @TerminationReasons.Label(term.Reason) · След края: @TerminationEndActions.Label(term.EndAction)</span>
+            <small>Получено @term.ReceivedOn.ToString("dd.MM.yyyy") · регистрирано от @term.CreatedByName@(string.IsNullOrWhiteSpace(term.ReasonDetails) ? "" : $" · „{term.ReasonDetails}“")</small>
+        </div>
+        <partial name="~/Areas/Admin/Views/Terminations/_TerminationActions.cshtml" model="term" view-data='new ViewDataDictionary(ViewData) { ["ReturnUrl"] = termUrl }' />
+        <a class="term-board-link" asp-controller="Terminations" asp-action="Index">Всички прекратявания →</a>
+    </section>
+}
+else
+{
+    <details class="term-register" id="termination">
+        <summary class="btn btn-light btn-sm">Регистрирай предизвестие за прекратяване</summary>
+        <form asp-controller="Terminations" asp-action="Register" method="post" enctype="multipart/form-data" class="acc-create-form">
+            <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+            <label>Получено на<input class="input" type="date" name="receivedOn" value="@DateTime.Today.ToString("yyyy-MM-dd")" /></label>
+            <label>Договорът спира на<input class="input" type="date" name="effectiveDate" value="@DateTime.Today.AddDays(30).ToString("yyyy-MM-dd")" /></label>
+            <label>Причина<select class="input" name="reason">@foreach (var r in TerminationReasons.All) { <option value="@r">@TerminationReasons.Label(r)</option> }</select></label>
+            <label>Подробности<input class="input" name="reasonDetails" placeholder="Какво точно казаха..." /></label>
+            <label>След края<select class="input" name="endAction">@foreach (var a in TerminationEndActions.All) { <option value="@a">@TerminationEndActions.Label(a)</option> }</select></label>
+            <label>Започва от етап<select class="input" name="initialStage">@foreach (var st in TerminationStages.Open) { <option value="@st">@TerminationStages.Label(st) – @TerminationStages.Hint(st)</option> }</select></label>
+            <label>Писмо (PDF/снимка)<input class="input" type="file" name="letter" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" /></label>
+            <label>Бележки<input class="input" name="notes" /></label>
+            <button class="btn btn-primary">Регистрирай</button>
+        </form>
+        <small class="term-register-hint">Сайтът продължава да работи до датата. Активните услуги ще приключат с договора. Писмото се запазва във „Вътрешни документи“. Ако вече сте на по-късен етап, изберете го – задачите за екипа се създават само за него.</small>
+    </details>
+}
 
 <section class="dossier-stage-track" aria-label="Етап на проекта">
     @for (var i = 0; i < stages.Length; i++)
@@ -169,6 +203,42 @@
             </div>
         </section>
 
+        <partial name="~/Areas/Admin/Views/Packages/_PackageCard.cshtml" model="Model.PackageCard" />
+
+        <section class="card" id="services">
+            @{
+                var openServices = Model.Services.Where(x => SubscriptionStatuses.Open.Contains(x.Status)).ToList();
+                var openIds = openServices.Select(x => x.ServiceOfferingId).ToHashSet();
+                var dossierUrl = Url.Action("Dossier", new { id = Model.Website.Id }) + "#services";
+            }
+            <div class="card-head"><div><h3>Допълнителни услуги</h3><small>Абонаменти и модули извън пакета.</small></div><a class="btn btn-light btn-sm" asp-controller="Services" asp-action="Index" asp-route-tab="all" asp-route-q="@Model.Client.CompanyName">Всички</a></div>
+            <div class="dossier-service-list">
+                @foreach (var s in openServices)
+                {
+                    <div class="dossier-service">
+                        <div><strong>@s.ServiceOffering.Name</strong><small>@s.Price.ToString("0.00") @s.Currency @BillingPeriods.PriceSuffix(s.BillingPeriod)@(s.PaidThroughDate.HasValue ? $" · до {s.PaidThroughDate:dd.MM.yyyy}" : "")</small></div>
+                        <span class="svc-status @SubscriptionStatuses.CssClass(s.Status)">@SubscriptionStatuses.Label(s.Status)</span>
+                        <partial name="~/Areas/Admin/Views/Services/_SubscriptionActions.cshtml" model="s" view-data='new ViewDataDictionary(ViewData) { ["ReturnUrl"] = dossierUrl }' />
+                    </div>
+                }
+                @if (!openServices.Any()) { <div class="empty">Няма активни услуги.</div> }
+            </div>
+            <details class="acc-create">
+                <summary class="btn btn-light btn-sm">+ Добави услуга</summary>
+                <form asp-controller="Services" asp-action="AddForClient" method="post" class="form-stack">
+                    <input type="hidden" name="clientId" value="@Model.Client.Id" /><input type="hidden" name="returnUrl" value="@dossierUrl" />
+                    <div class="svc-checklist">
+                        @foreach (var o in Model.ServiceCatalog.Where(x => !openIds.Contains(x.Id)))
+                        {
+                            <label><input type="checkbox" name="offeringIds" value="@o.Id" /><span>@o.Name</span><small>@o.Price.ToString("0.00") € @BillingPeriods.PriceSuffix(o.BillingPeriod)@(o.BillingPeriod == BillingPeriods.OneTime ? "еднократно" : "")</small></label>
+                        }
+                    </div>
+                    <label>Бележка<input class="input" name="note" placeholder="Договорено по телефона..." /></label>
+                    <button class="btn btn-primary btn-sm">Добави избраните (чакат плащане)</button>
+                </form>
+            </details>
+        </section>
+
         <section class="card">
             <h3>Бързи действия</h3>
             <div class="dossier-quick-actions">
@@ -176,6 +246,7 @@
                 <a asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@Model.Website.Id"><span>✦</span>Визуален редактор</a>
                 <a asp-area="Admin" asp-controller="Preview" asp-action="Website" asp-route-id="@Model.Website.Id" asp-route-device="desktop"><span>↗</span>Преглед на сайта</a>
                 <a asp-area="Admin" asp-controller="ClientCms" asp-action="Index" asp-route-clientId="@Model.Client.Id"><span>▦</span>Редактирай CMS</a>
+                <a asp-area="Admin" asp-controller="SiteAccounts" asp-action="Index" asp-route-websiteId="@Model.Website.Id"><span>🔑</span>Акаунти и достъпи <b>@(Model.ClientUsers.Count + Model.SiteCredentialCount)</b></a>
                 <a asp-area="Admin" asp-controller="Migration" asp-action="Index" asp-route-websiteId="@Model.Website.Id"><span>↗</span>Миграция и пускане</a>
                 <a asp-action="Edit" asp-route-id="@Model.Website.Id"><span>⚙</span>Настройки и домейн</a>
                 @if (Model.Request is not null) { <a asp-area="Admin" asp-controller="Requests" asp-action="Details" asp-route-id="@Model.Request.Id"><span>✉</span>Отвори заявката</a> }

@@ -1,5 +1,10 @@
+@inject SiteFlow.Services.ICurrentClientService LayoutCurrentClient
+@inject SiteFlow.Services.IServiceSubscriptionService LayoutServices
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var layoutClient = await LayoutCurrentClient.GetCurrentClientAsync();
+    var lockedFeatures = layoutClient is null ? new HashSet<string>() : await LayoutServices.GetLockedFeaturesAsync(layoutClient.Id);
+    string Lock(string feature) => lockedFeatures.Contains(feature) ? " 🔒" : "";
     var title = ViewData["Title"]?.ToString() ?? "My Website";
 }
 <!DOCTYPE html>
@@ -23,17 +28,19 @@
         <div class="nav-label">Публикуване</div>
         <nav class="nav">
             <a class="nav-link @(controller == "Publishing" ? "active" : "")" asp-area="Client" asp-controller="Publishing" asp-action="Index"><span>✓</span>Център за публикуване</a>
-            <a class="nav-link @(controller == "Assistant" ? "active" : "")" asp-area="Client" asp-controller="Assistant" asp-action="Index"><span>✦</span>Боби помощник</a>
-            <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] != "Event" && Context.Request.Query["type"] != "Document" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="News"><span>▤</span>Новини</a>
-            <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] == "Event" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Event"><span>◷</span>Събития</a>
-            <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] == "Document" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Document"><span>▧</span>Документи</a>
+            <a class="nav-link @(controller == "Assistant" ? "active" : "")" asp-area="Client" asp-controller="Assistant" asp-action="Index"><span>✦</span>Боби помощник@(Lock(ServiceFeatures.Assistant))</a>
+            <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] != "Event" && Context.Request.Query["type"] != "Document" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="News"><span>▤</span>Новини@(Lock(ServiceFeatures.News))</a>
+            <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] == "Event" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Event"><span>◷</span>Събития@(Lock(ServiceFeatures.Events))</a>
+            <a class="nav-link @(controller == "Content" && Context.Request.Query["type"] == "Document" ? "active" : "")" asp-area="Client" asp-controller="Content" asp-action="Index" asp-route-type="Document"><span>▧</span>Документи@(Lock(ServiceFeatures.Documents))</a>
             <a class="nav-link @(controller == "Media" ? "active" : "")" asp-area="Client" asp-controller="Media" asp-action="Index"><span>▦</span>Галерия</a>
-            <a class="nav-link @(controller == "Forms" ? "active" : "")" asp-area="Client" asp-controller="Forms" asp-action="Index"><span>📝</span>Запитвания</a>
-            <a class="nav-link @(controller == "Seo" ? "active" : "")" asp-area="Client" asp-controller="Seo" asp-action="Index"><span>🔎</span>SEO</a>
+            <a class="nav-link @(controller == "Forms" ? "active" : "")" asp-area="Client" asp-controller="Forms" asp-action="Index"><span>📝</span>Запитвания@(Lock(ServiceFeatures.Forms))</a>
+            <a class="nav-link @(controller == "Seo" ? "active" : "")" asp-area="Client" asp-controller="Seo" asp-action="Index"><span>🔎</span>SEO@(Lock(ServiceFeatures.Seo))</a>
         </nav>
         <div class="nav-label">Сайт</div>
         <nav class="nav">
             <a class="nav-link website-view-link" asp-area="Client" asp-controller="Website" asp-action="ViewSite" target="_blank" rel="noopener"><span>↗</span><strong>Виж сайта</strong></a>
+            <a class="nav-link @(controller == "Corrections" ? "active" : "")" asp-area="Client" asp-controller="Corrections" asp-action="Index"><span>✎</span>Пакет и корекции</a>
+            <a class="nav-link @(controller == "Services" ? "active" : "")" asp-area="Client" asp-controller="Services" asp-action="Index"><span>✚</span>Услуги</a>
             <a class="nav-link @(controller == "Users" ? "active" : "")" asp-area="Client" asp-controller="Users" asp-action="Index"><span>👥</span>Потребители</a>
             <a class="nav-link @(controller == "Settings" ? "active" : "")" asp-area="Client" asp-controller="Settings" asp-action="Index"><span>⚙</span>Настройки</a>
         </nav>

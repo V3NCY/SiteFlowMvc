@@ -1,0 +1,168 @@
+@model SitePackageCardViewModel
+@using SiteFlow.Services
+@{
+    var p = Model.Package;
+    var plan = PackagePlans.Get(p?.Plan);
+    var isAdmin = User.IsInRole("Admin");
+    var returnUrl = Model.ReturnUrl;
+    var openCorrections = Model.Corrections.Where(x => x.Status == CorrectionRequests.New).ToList();
+    var usage = Model.Usage;
+    var usagePercent = usage?.Limit is int lim && lim > 0 ? Math.Min(100, usage.Used * 100 / lim) : 0;
+}
+
+<section class="card pkg-card" id="package">
+    <div class="card-head">
+        <div><h3>Пакет по договор @if (p is not null) { <span class="pkg-badge pkg-@p.Plan.ToLowerInvariant()">@PackagePlans.Label(p.Plan)</span> }</h3><small>Какво е включено в месечната такса. Всичко извън него е екстра.</small></div>
+        <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Packages" asp-action="Index">Всички</a>
+    </div>
+
+    @if (p is null)
+    {
+        <div class="empty">Без пакет – изберете пакета от договора.</div>
+    }
+    else
+    {
+        <dl class="pkg-facts">
+            <div><dt>Месечна такса</dt><dd>@p.MonthlyFee.ToString("0.00") € <small>без ДДС</small></dd></div>
+            <div><dt>Договор</dt><dd>@(string.IsNullOrWhiteSpace(p.ContractNumber) ? "—" : "№ " + p.ContractNumber)@(p.ContractDate.HasValue ? " / " + p.ContractDate.Value.ToString("dd.MM.yyyy") : "")</dd></div>
+            <div><dt>Срок</dt><dd>@p.TermMonths мес.@(p.ContractEndDate.HasValue ? " · до " + p.ContractEndDate.Value.ToString("dd.MM.yyyy") : "")</dd></div>
+            <div><dt>Платено до</dt><dd>@(Model.PaidThroughDate?.ToString("dd.MM.yyyy") ?? "—")</dd></div>
+        </dl>
+
+        <div class="pkg-usage @(usage?.Exhausted == true ? "pkg-usage-over" : "")">
+            <div>
+                <strong>Корекции: @(usage is null ? "—" : usage.Unlimited ? $"{usage.Used} (неограничени)" : $"{usage.Used} от {usage.Limit}")</strong>
+                <small>@(usage is null ? "" : $"Договорна година {usage.YearStart:dd.MM.yyyy} – {usage.YearEnd:dd.MM.yyyy} · ")срок до @p.CorrectionSlaDays раб. дни</small>
+            </div>
+            @if (usage is { Unlimited: false }) { <div class="pkg-bar"><i style="width:@(usagePercent)%"></i></div> }
+            @if (usage?.Exhausted == true) { <small class="danger-text">Лимитът е изчерпан: новите заявки се таксуват по @p.ExtraRatePer30Min.ToString("0.##") € / 30 мин.</small> }
+        </div>
+
+        <ul class="pkg-includes">
+            <li>@PackagePlans.BasePages.Length основни страници@(p.Features.Length > 0 ? " + " + string.Join(", ", ServiceSubscriptionService.SplitFeatures(p.Features).Select(ServiceFeatures.Label)) : "")</li>
+            <li>@(p.EduBoxProfiles == 1 ? "1 EduBox профил" : $"До {p.EduBoxProfiles} EduBox профила")</li>
+            <li>Хостинг @p.HostingGb GB, домейн, SSL</li>
+            @if (p.IncludesTraining) { <li>Въвеждащо обучение</li> }
+            @if (p.IncludesDomainMail) { <li>Домейн мейли</li> }
+            @if (p.VipPhoneSupport) { <li>ВИП телефонна поддръжка</li> }
+        </ul>
+        @if (!string.IsNullOrWhiteSpace(p.Notes)) { <p class="term-note">@p.Notes</p> }
+    }
+
+    <h4 class="pkg-subhead">Заявки за корекции <span>@openCorrections.Count отворени</span></h4>
+    <div class="dossier-service-list">
+        @foreach (var c in openCorrections)
+        {
+            var over = SitePackageService.IsOverLimit(c);
+            var due = p is null ? (DateTime?)null : SitePackageService.AddWorkDays(c.CreatedAtUtc.ToLocalTime(), p.CorrectionSlaDays);
+            <div class="dossier-service">
+                <div><strong>@SitePackageService.MessageOf(c)</strong><small>@c.SubmitterName · @c.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")@(due.HasValue ? " · срок " + due.Value.ToString("dd.MM") : "")</small></div>
+                @if (over) { <span class="svc-status svc-requested">Извън пакета</span> }
+                else if (due.HasValue && due.Value.Date < DateTime.Today) { <span class="svc-status svc-suspended">Просрочена</span> }
+                <div class="svc-actions">
+                    <form asp-area="Admin" asp-controller="Packages" asp-action="ResolveCorrection" method="post" class="pkg-inline">
+                        <input type="hidden" name="id" value="@c.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                        @if (over) { <input class="input input-sm" type="number" name="minutes" min="1" placeholder="мин." title="Колко минути отне (за сметката)" /> }
+                        <button class="btn btn-primary btn-sm">Изпълнена</button>
+                    </form>
+                    <form asp-area="Admin" asp-controller="Packages" asp-action="NotCounted" method="post" onsubmit="return confirm('Заявката няма да се брои към лимита (напр. гаранционна или наша грешка). Продължавате ли?')">
+                        <input type="hidden" name="id" value="@c.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <button class="btn btn-light btn-sm" title="Гаранционна или грешка от наша страна">Не се брои</button>
+                    </form>
+                </div>
+            </div>
+        }
+        @if (!openCorrections.Any()) { <div class="empty">Няма отворени заявки. Клиентът ги подава от портала си → „Пакет и корекции“.</div> }
+    </div>
+
+    <h4 class="pkg-subhead">Екстри извън пакета <span>@Model.Extras.Where(x => ExtraStatuses.Unpaid.Contains(x.Status)).Sum(x => x.Amount).ToString("0.00") € неплатени</span></h4>
+    <div class="dossier-service-list">
+        @foreach (var e in Model.Extras)
+        {
+            <div class="dossier-service">
+                <div><strong>@e.Title</strong><small>@ExtraKinds.Label(e.Kind)@(e.Minutes.HasValue ? $" · {e.Minutes} мин." : "") · @e.Amount.ToString("0.00") € · @e.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</small></div>
+                <span class="svc-status @ExtraStatuses.CssClass(e.Status)">@ExtraStatuses.Label(e.Status)</span>
+                @if (e.Status != ExtraStatuses.Paid && e.Status != ExtraStatuses.Cancelled)
+                {
+                    <details class="svc-pop">
+                        <summary class="btn btn-light btn-sm">Промени</summary>
+                        <form asp-area="Admin" asp-controller="Packages" asp-action="UpdateExtra" method="post" class="form-stack">
+                            <input type="hidden" name="id" value="@e.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <label>Минути<input class="input" type="number" name="minutes" min="1" value="@e.Minutes" placeholder="изчислява сумата" /></label>
+                            <label>или сума (€)<input class="input" type="number" step="0.01" name="amount" placeholder="@e.Amount.ToString("0.00")" /></label>
+                            <label>Статус<select class="input" name="status">@foreach (var st in new[] { ExtraStatuses.ToEstimate, ExtraStatuses.Open, ExtraStatuses.Invoiced, ExtraStatuses.Paid, ExtraStatuses.Cancelled }) { <option value="@st" selected="@(st == e.Status ? "selected" : null)">@ExtraStatuses.Label(st)</option> }</select></label>
+                            <button class="btn btn-primary btn-sm">Запази</button>
+                        </form>
+                    </details>
+                }
+            </div>
+        }
+        @if (!Model.Extras.Any()) { <div class="empty">Няма екстри.</div> }
+    </div>
+
+    <div class="pkg-forms">
+        <details class="acc-create">
+            <summary class="btn btn-light btn-sm">+ Добави екстра</summary>
+            <form asp-area="Admin" asp-controller="Packages" asp-action="AddExtra" method="post" class="form-stack">
+                <input type="hidden" name="websiteId" value="@Model.Website.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                <label>Вид<select class="input" name="kind">@foreach (var k in ExtraKinds.All) { <option value="@k">@ExtraKinds.Label(k)</option> }</select></label>
+                <label>Какво е направено<input class="input" name="title" required placeholder="Нова подстраница „Проекти“" /></label>
+                <label>Подробности<input class="input" name="details" /></label>
+                <label>Минути<input class="input" type="number" name="minutes" min="1" placeholder="@((p?.ExtraRatePer30Min ?? PackagePlans.DefaultExtraRate).ToString("0.##")) € за започнати 30 мин." /></label>
+                <label>или фиксирана сума (€)<input class="input" type="number" step="0.01" name="amount" /></label>
+                <button class="btn btn-primary btn-sm">Добави</button>
+            </form>
+        </details>
+
+        @if (isAdmin)
+        {
+            <details class="acc-create">
+                <summary class="btn btn-light btn-sm">@(p is null ? "Задай пакет" : "Смени / редактирай пакета")</summary>
+                <form asp-area="Admin" asp-controller="Packages" asp-action="Save" method="post" class="form-stack pkg-form">
+                    <input type="hidden" name="websiteId" value="@Model.Website.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <label>Пакет
+                        <select class="input" name="Plan" data-pkg-plan>
+                            @foreach (var d in PackagePlans.All)
+                            {
+                                <option value="@d.Code" selected="@((p?.Plan ?? PackagePlans.Standard) == d.Code ? "selected" : null)"
+                                        data-fee="@PackagePlans.FeeEur(d).ToString(System.Globalization.CultureInfo.InvariantCulture)" data-corrections="@d.CorrectionsPerYear" data-sla="@d.SlaDays"
+                                        data-edubox="@d.EduBoxProfiles" data-hosting="@d.HostingGb" data-training="@d.Training.ToString().ToLowerInvariant()"
+                                        data-mail="@d.DomainMail.ToString().ToLowerInvariant()" data-vip="@d.VipPhone.ToString().ToLowerInvariant()">@d.Label – @PackagePlans.FeeEur(d).ToString("0.00") € (@d.FeeBgn.ToString("0") лв.)</option>
+                            }
+                        </select>
+                    </label>
+                    <small>При смяна на пакета полетата се попълват със стандартните условия. Променете ги, ако договорът е различен.</small>
+                    <div class="pkg-form-grid">
+                        <label>№ договор<input class="input" name="ContractNumber" value="@p?.ContractNumber" /></label>
+                        <label>Дата на договора<input class="input" type="date" name="ContractDate" value="@p?.ContractDate?.ToString("yyyy-MM-dd")" /></label>
+                        <label>Срок (месеци)<input class="input" type="number" name="TermMonths" min="1" value="@(p?.TermMonths ?? 24)" /></label>
+                        <label>Месечна такса (€ без ДДС)<input class="input" type="number" step="0.01" name="MonthlyFee" data-pkg="fee" value="@((p?.MonthlyFee ?? PackagePlans.FeeEur(PackagePlans.Get(PackagePlans.Standard)!)).ToString(System.Globalization.CultureInfo.InvariantCulture))" /></label>
+                        <label>Корекции на година<input class="input" type="number" min="1" name="CorrectionsPerYear" data-pkg="corrections" placeholder="празно = неограничени" value="@(p is null ? PackagePlans.Get(PackagePlans.Standard)!.CorrectionsPerYear : p.CorrectionsPerYear)" /></label>
+                        <label>Срок за корекция (раб. дни)<input class="input" type="number" min="1" name="CorrectionSlaDays" data-pkg="sla" value="@(p?.CorrectionSlaDays ?? 2)" /></label>
+                        <label>EduBox профили<input class="input" type="number" min="0" name="EduBoxProfiles" data-pkg="edubox" value="@(p?.EduBoxProfiles ?? 10)" /></label>
+                        <label>Хостинг (GB)<input class="input" type="number" min="0" name="HostingGb" data-pkg="hosting" value="@(p?.HostingGb ?? 25)" /></label>
+                        <label>Цена за 30 мин. извън пакета (€)<input class="input" type="number" step="0.01" name="ExtraRatePer30Min" value="@((p?.ExtraRatePer30Min ?? PackagePlans.DefaultExtraRate).ToString(System.Globalization.CultureInfo.InvariantCulture))" /></label>
+                    </div>
+                    <div class="pkg-checks">
+                        <label><input type="checkbox" name="IncludesTraining" value="true" data-pkg="training" checked="@(p?.IncludesTraining ?? true)" /> Обучение</label>
+                        <label><input type="checkbox" name="IncludesDomainMail" value="true" data-pkg="mail" checked="@(p?.IncludesDomainMail ?? true)" /> Домейн мейли</label>
+                        <label><input type="checkbox" name="VipPhoneSupport" value="true" data-pkg="vip" checked="@(p?.VipPhoneSupport ?? false)" /> ВИП телефон</label>
+                    </div>
+                    <label>Бележки<textarea class="input" name="Notes" rows="2">@p?.Notes</textarea></label>
+                    <button class="btn btn-primary btn-sm">Запази пакета</button>
+                </form>
+            </details>
+        }
+    </div>
+</section>
+
+<script>
+// Changing the plan fills in that plan's standard terms; the team can still edit them.
+document.querySelectorAll('[data-pkg-plan]').forEach(select => select.addEventListener('change', () => {
+    const o = select.selectedOptions[0].dataset, form = select.form, set = (key, value) => { const el = form.querySelector(`[data-pkg="${key}"]`); if (el) el.value = value; };
+    set('fee', o.fee); set('corrections', o.corrections || ''); set('sla', o.sla); set('edubox', o.edubox); set('hosting', o.hosting);
+    form.querySelector('[data-pkg="training"]').checked = o.training === 'true';
+    form.querySelector('[data-pkg="mail"]').checked = o.mail === 'true';
+    form.querySelector('[data-pkg="vip"]').checked = o.vip === 'true';
+}));
+</script>

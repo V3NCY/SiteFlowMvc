@@ -1,0 +1,59 @@
+@model AdminServicesViewModel
+@{
+    ViewData["Title"] = "Услуги";
+    var tabs = new[] { ("requests", "Заявки", Model.RequestsCount), ("active", "Активни", Model.ActiveCount), ("expiring", "Изтичат до 30 дни", Model.ExpiringCount), ("suspended", "Спрени", Model.SuspendedCount), ("history", "История", -1), ("all", "Всички", -1) };
+}
+
+<div class="hero">
+    <div><h1>Услуги на клиентите</h1><p>Заявки, плащания, активиране и спиране на пакети и добавки. Неплатените услуги се спират автоматично @Model.GraceDays дни след края на платения период.</p></div>
+    <div class="hero-actions"><a class="btn btn-light" asp-action="Catalog">Каталог с услуги</a></div>
+</div>
+
+<div class="payment-summary">
+    <a asp-action="Index" asp-route-tab="requests" class="payment-summary-item due-soon @(Model.Tab == "requests" ? "active" : "")"><span>Нови заявки</span><strong>@Model.RequestsCount</strong><small>чакат обработка или плащане</small></a>
+    <a asp-action="Index" asp-route-tab="active" class="payment-summary-item paid @(Model.Tab == "active" ? "active" : "")"><span>Активни</span><strong>@Model.ActiveCount</strong><small>платени услуги</small></a>
+    <a asp-action="Index" asp-route-tab="expiring" class="payment-summary-item overdue @(Model.Tab == "expiring" ? "active" : "")"><span>Изтичат</span><strong>@Model.ExpiringCount</strong><small>до 30 дни или просрочени</small></a>
+    <div class="payment-summary-item unknown"><span>Месечен приход</span><strong>@Model.MonthlyRevenue.ToString("0.00") €</strong><small>от активните абонаменти</small></div>
+</div>
+
+<section class="card payment-center">
+    <div class="payment-toolbar">
+        <div class="payment-tabs">
+            @foreach (var (key, label, count) in tabs)
+            {
+                <a asp-action="Index" asp-route-tab="@key" class="@(Model.Tab == key ? "active" : "")">@label@(count >= 0 ? $" ({count})" : "")</a>
+            }
+        </div>
+        <form method="get" class="payment-search">
+            <input type="hidden" name="tab" value="@Model.Tab" />
+            <input class="input" type="search" name="q" value="@Model.Query" placeholder="Търси по клиент или услуга..." />
+            <button class="btn btn-light btn-sm">Търси</button>
+        </form>
+    </div>
+
+    <div class="table-wrap">
+        <table class="svc-table">
+            <thead><tr><th>Клиент</th><th>Услуга</th><th>Цена</th><th>Платено до</th><th>Статус</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var s in Model.Subscriptions)
+            {
+                var overdue = s.PaidThroughDate.HasValue && s.PaidThroughDate.Value.Date < DateTime.Today && s.Status is SubscriptionStatuses.Active;
+                <tr>
+                    <td>
+                        @if (Model.WebsiteByClient.TryGetValue(s.ClientAccountId, out var websiteId)) { <a asp-controller="Websites" asp-action="Dossier" asp-route-id="@websiteId"><strong>@s.ClientAccount.CompanyName</strong></a> }
+                        else { <strong>@s.ClientAccount.CompanyName</strong> }
+                        <small>Заявена @s.RequestedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</small>
+                        @if (!string.IsNullOrWhiteSpace(s.ClientNote)) { <small class="svc-note">„@s.ClientNote“</small> }
+                    </td>
+                    <td><strong>@s.ServiceOffering.Name</strong><small>@ServiceCategories.Label(s.ServiceOffering.Category)</small></td>
+                    <td>@s.Price.ToString("0.00") @s.Currency <small>@BillingPeriods.Label(s.BillingPeriod)</small></td>
+                    <td>@(s.PaidThroughDate?.ToString("dd.MM.yyyy") ?? "—")@if (overdue) { <small class="svc-overdue">просрочено</small> }</td>
+                    <td><span class="svc-status @SubscriptionStatuses.CssClass(s.Status)">@SubscriptionStatuses.Label(s.Status)</span></td>
+                    <td><partial name="_SubscriptionActions" model="s" /></td>
+                </tr>
+            }
+            @if (!Model.Subscriptions.Any()) { <tr><td colspan="6"><div class="empty">Няма услуги в този раздел.</div></td></tr> }
+            </tbody>
+        </table>
+    </div>
+</section>

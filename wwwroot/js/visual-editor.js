@@ -5,12 +5,23 @@
   const empty = document.getElementById("builderEmpty");
   const inspector = document.getElementById("builderInspector");
   const pageHtmlCode = document.querySelector("[data-page-html-code]");
+  const undoButton = document.querySelector("[data-builder-undo]");
+  const redoButton = document.querySelector("[data-builder-redo]");
+  const saveState = document.querySelector("[data-builder-save-state]");
+  const selectedBlockName = document.querySelector("[data-selected-block-name]");
+  const toolsSidebar = document.getElementById("builderSidebar");
   const media = window.siteflowBuilderMedia || { images: [], videos: [], files: [] };
   if (!canvas || !form || !htmlField) return;
 
   let selectedBlock = null;
   let selectedMediaTarget = null;
   let dragged = null;
+  let libraryBlockType = null;
+  let history = [];
+  let historyIndex = -1;
+  let savedHtml = "";
+  let historyTimer = null;
+  let isSubmitting = false;
 
   const escapeHtml = value => String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -73,6 +84,26 @@
       return `<section class="sf-block sf-cta" data-sf-block="cta"><h2 contenteditable="true">Нуждаете се от повече информация?</h2><p contenteditable="true">Свържете се с нас за прием, документи или въпроси.</p><a href="#contacts" contenteditable="true">Свържете се</a></section>`;
     }
 
+    if (type === "news") {
+      return `<section class="sf-block sf-news" data-sf-block="news"><div class="sf-block-head"><div><span contenteditable="true">Актуално</span><h2 contenteditable="true">Последни новини</h2></div></div><div class="sf-news-grid"><article><small contenteditable="true">15 септември</small><h3 contenteditable="true">Нова учебна година</h3><p contenteditable="true">Добавете кратко въведение към новината.</p></article><article><small contenteditable="true">20 септември</small><h3 contenteditable="true">Предстоящо събитие</h3><p contenteditable="true">Представете важно събитие или инициатива.</p></article><article><small contenteditable="true">25 септември</small><h3 contenteditable="true">Успехи и отличия</h3><p contenteditable="true">Споделете постиженията на институцията.</p></article></div></section>`;
+    }
+
+    if (type === "events") {
+      return `<section class="sf-block sf-events tone-clean" data-sf-block="events"><div><span contenteditable="true">Календар</span><h2 contenteditable="true">Предстоящи събития</h2></div><div class="sf-event-list"><article><strong contenteditable="true">18</strong><span contenteditable="true">ОКТ</span><div><h3 contenteditable="true">Ден на отворените врати</h3><p contenteditable="true">10:00 ч. · Основна сграда</p></div></article><article><strong contenteditable="true">24</strong><span contenteditable="true">ОКТ</span><div><h3 contenteditable="true">Среща с родители</h3><p contenteditable="true">17:30 ч. · Актова зала</p></div></article></div></section>`;
+    }
+
+    if (type === "stats") {
+      return `<section class="sf-block sf-stats tone-dark" data-sf-block="stats"><div><strong contenteditable="true">560</strong><span contenteditable="true">ученици</span></div><div><strong contenteditable="true">48</strong><span contenteditable="true">преподаватели</span></div><div><strong contenteditable="true">25</strong><span contenteditable="true">години опит</span></div><div><strong contenteditable="true">18</strong><span contenteditable="true">клубове</span></div></section>`;
+    }
+
+    if (type === "team") {
+      return `<section class="sf-block sf-team" data-sf-block="team"><div class="sf-block-head"><div><span contenteditable="true">Нашият екип</span><h2 contenteditable="true">Хората зад успеха</h2></div></div><div class="sf-team-grid"><article><img src="${escapeHtml(image)}" alt="" loading="lazy" /><h3 contenteditable="true">Име и фамилия</h3><p contenteditable="true">Директор</p></article><article><img src="${escapeHtml(secondImage)}" alt="" loading="lazy" /><h3 contenteditable="true">Име и фамилия</h3><p contenteditable="true">Заместник-директор</p></article><article><img src="${escapeHtml(thirdImage)}" alt="" loading="lazy" /><h3 contenteditable="true">Име и фамилия</h3><p contenteditable="true">Преподавател</p></article></div></section>`;
+    }
+
+    if (type === "spacer") {
+      return `<section class="sf-block sf-spacer" data-sf-block="spacer" style="min-height:48px" aria-label="Разстояние"></section>`;
+    }
+
     return "";
   }
 
@@ -93,6 +124,51 @@
 
   function fileLink(item) {
     return `<a class="sf-file" href="${escapeHtml(fileUrl(item))}" target="_blank"><strong>${escapeHtml(fileName(item))}</strong><span>Отвори файл</span></a>`;
+  }
+
+  const blockLabels = {
+    hero: "Hero", text: "Текст", image: "Снимка", gallery: "Галерия", video: "Видео",
+    files: "Файлове", cards: "Карти", columns: "Колони", quote: "Цитат", accordion: "Въпроси",
+    contact: "Контакти", cta: "Призив", news: "Новини", events: "Събития", stats: "Статистика",
+    team: "Екип", spacer: "Разстояние"
+  };
+
+  function updateHistoryUi() {
+    if (undoButton) undoButton.disabled = historyIndex <= 0;
+    if (redoButton) redoButton.disabled = historyIndex >= history.length - 1;
+    const dirty = cleanHtml() !== savedHtml;
+    if (saveState) {
+      saveState.textContent = dirty ? "Незаписани промени" : "Запазено";
+      saveState.classList.toggle("dirty", dirty);
+    }
+  }
+
+  function captureHistory() {
+    const html = cleanHtml();
+    if (history[historyIndex] === html) return updateHistoryUi();
+    history = history.slice(0, historyIndex + 1);
+    history.push(html);
+    if (history.length > 60) history.shift();
+    historyIndex = history.length - 1;
+    updateHistoryUi();
+  }
+
+  function scheduleHistory() {
+    window.clearTimeout(historyTimer);
+    historyTimer = window.setTimeout(captureHistory, 350);
+    if (saveState) {
+      saveState.textContent = "Незаписани промени";
+      saveState.classList.add("dirty");
+    }
+  }
+
+  function restoreHistory(index) {
+    if (index < 0 || index >= history.length) return;
+    historyIndex = index;
+    canvas.innerHTML = history[historyIndex];
+    normalizeBlocks();
+    selectBlock(canvas.querySelector(".sf-block"));
+    updateHistoryUi();
   }
 
   function normalizeBlocks() {
@@ -128,6 +204,7 @@
     selectedMediaTarget = null;
     refreshSelection();
     updateInspector();
+    if (selectedBlockName) selectedBlockName.textContent = selectedBlock ? blockLabels[selectedBlock.dataset.sfBlock] || "Секция" : "Няма";
   }
 
   function refreshSelection() {
@@ -152,6 +229,8 @@
     inspector.querySelector("[data-inspector-padding]").value = parseInt(selectedBlock.style.padding || "28", 10);
     inspector.querySelector("[data-inspector-align]").value = selectedBlock.style.textAlign || "left";
     inspector.querySelector("[data-inspector-radius]").value = parseInt(selectedBlock.style.borderRadius || "18", 10);
+    inspector.querySelector("[data-inspector-width]").value = selectedBlock.classList.contains("width-narrow") ? "width-narrow" : selectedBlock.classList.contains("width-wide") ? "width-wide" : "width-default";
+    inspector.querySelector("[data-inspector-shadow]").checked = selectedBlock.classList.contains("block-elevated");
   }
 
   function applyInspectorChange(target) {
@@ -163,6 +242,12 @@
     if (target.matches("[data-inspector-padding]")) selectedBlock.style.padding = `${target.value}px`;
     if (target.matches("[data-inspector-align]")) selectedBlock.style.textAlign = target.value;
     if (target.matches("[data-inspector-radius]")) selectedBlock.style.borderRadius = `${target.value}px`;
+    if (target.matches("[data-inspector-width]")) {
+      selectedBlock.classList.remove("width-default", "width-narrow", "width-wide");
+      selectedBlock.classList.add(target.value);
+    }
+    if (target.matches("[data-inspector-shadow]")) selectedBlock.classList.toggle("block-elevated", target.checked);
+    scheduleHistory();
   }
 
   function addMediaToSelection(button) {
@@ -175,12 +260,14 @@
     if (selectedMediaTarget && kind === "image" && selectedMediaTarget.matches("img")) {
       selectedMediaTarget.src = item.url;
       selectedMediaTarget.alt = item.fileName;
+      captureHistory();
       return;
     }
 
     if (selectedMediaTarget && kind === "video" && selectedMediaTarget.matches("video")) {
       selectedMediaTarget.src = item.url;
       selectedMediaTarget.load();
+      captureHistory();
       return;
     }
 
@@ -188,6 +275,7 @@
       const grid = selectedBlock.querySelector(".sf-gallery-grid");
       grid.querySelector(".sf-placeholder")?.remove();
       grid.insertAdjacentHTML("beforeend", `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.fileName)}" loading="lazy" />`);
+      captureHistory();
       return;
     }
 
@@ -195,6 +283,7 @@
       const list = selectedBlock.querySelector(".sf-file-list");
       list.querySelector(".sf-placeholder")?.remove();
       list.insertAdjacentHTML("beforeend", fileLink(item));
+      captureHistory();
       return;
     }
 
@@ -202,6 +291,7 @@
     canvas.insertAdjacentHTML("beforeend", block(type));
     normalizeBlocks();
     selectBlock(canvas.lastElementChild);
+    captureHistory();
   }
 
   document.querySelectorAll("[data-add-block]").forEach(button => {
@@ -209,7 +299,40 @@
       canvas.insertAdjacentHTML("beforeend", block(button.dataset.addBlock));
       normalizeBlocks();
       selectBlock(canvas.lastElementChild);
+      captureHistory();
     });
+  });
+
+  const closeTools = () => {
+    toolsSidebar?.classList.remove("open");
+    document.body.classList.remove("builder-tools-open");
+  };
+  document.querySelector("[data-builder-tools-toggle]")?.addEventListener("click", () => {
+    toolsSidebar?.classList.toggle("open");
+    document.body.classList.toggle("builder-tools-open", toolsSidebar?.classList.contains("open"));
+  });
+  document.querySelector("[data-builder-tools-close]")?.addEventListener("click", closeTools);
+
+  const blockSearch = document.querySelector("[data-block-search]");
+  blockSearch?.addEventListener("input", () => {
+    const query = blockSearch.value.trim().toLocaleLowerCase("bg");
+    let visible = 0;
+    document.querySelectorAll("[data-add-block]").forEach(button => {
+      const matches = !query || (button.dataset.blockLabel || button.textContent).toLocaleLowerCase("bg").includes(query);
+      button.hidden = !matches;
+      if (matches) visible++;
+    });
+    const count = document.querySelector("[data-block-count]");
+    if (count) count.textContent = visible;
+  });
+
+  document.querySelectorAll("[data-add-block]").forEach(button => {
+    button.addEventListener("dragstart", e => {
+      libraryBlockType = button.dataset.addBlock;
+      e.dataTransfer.effectAllowed = "copy";
+      e.dataTransfer.setData("text/siteflow-block", libraryBlockType);
+    });
+    button.addEventListener("dragend", () => { libraryBlockType = null; });
   });
 
   document.querySelectorAll(".builder-media-item").forEach(button => {
@@ -229,6 +352,7 @@
       section.remove();
       normalizeBlocks();
       selectBlock(next?.matches(".sf-block") ? next : canvas.querySelector(".sf-block"));
+      captureHistory();
       return;
     }
 
@@ -236,11 +360,14 @@
       section.insertAdjacentHTML("afterend", section.outerHTML);
       normalizeBlocks();
       selectBlock(section.nextElementSibling);
+      captureHistory();
       return;
     }
 
     if (target.closest("[data-block-up]") && section.previousElementSibling) section.previousElementSibling.before(section);
     if (target.closest("[data-block-down]") && section.nextElementSibling) section.nextElementSibling.after(section);
+
+    if (target.closest("[data-block-up], [data-block-down]")) captureHistory();
 
     selectBlock(section);
 
@@ -266,6 +393,7 @@
         grid.classList.add(e.target.value === "2" ? "cols-2" : "cols-3");
       }
     }
+    captureHistory();
   });
 
   canvas.addEventListener("dragstart", e => {
@@ -276,14 +404,70 @@
   canvas.addEventListener("dragend", () => {
     dragged?.classList.remove("dragging");
     dragged = null;
+    captureHistory();
   });
 
   canvas.addEventListener("dragover", e => {
     e.preventDefault();
-    if (!dragged) return;
+    if (!dragged) {
+      if (libraryBlockType || Array.from(e.dataTransfer.types).includes("text/siteflow-block")) e.dataTransfer.dropEffect = "copy";
+      return;
+    }
     const after = [...canvas.querySelectorAll(".sf-block:not(.dragging)")].find(item => e.clientY < item.getBoundingClientRect().top + item.offsetHeight / 2);
     if (after) canvas.insertBefore(dragged, after);
     else canvas.appendChild(dragged);
+  });
+
+  canvas.addEventListener("drop", e => {
+    if (!libraryBlockType) return;
+    e.preventDefault();
+    const target = e.target.closest(".sf-block");
+    if (target) target.insertAdjacentHTML("beforebegin", block(libraryBlockType));
+    else canvas.insertAdjacentHTML("beforeend", block(libraryBlockType));
+    libraryBlockType = null;
+    normalizeBlocks();
+    captureHistory();
+  });
+
+  canvas.addEventListener("input", scheduleHistory);
+
+  undoButton?.addEventListener("click", () => restoreHistory(historyIndex - 1));
+  redoButton?.addEventListener("click", () => restoreHistory(historyIndex + 1));
+
+  document.querySelectorAll("[data-format-command]").forEach(button => {
+    button.addEventListener("click", () => {
+      document.execCommand(button.dataset.formatCommand, false);
+      scheduleHistory();
+    });
+  });
+  document.querySelector("[data-format-link]")?.addEventListener("click", () => {
+    const url = window.prompt("Адрес на връзката", "https://");
+    if (url) {
+      document.execCommand("createLink", false, url);
+      scheduleHistory();
+    }
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") closeTools();
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (key === "s") {
+      e.preventDefault();
+      form.requestSubmit();
+    } else if (key === "z" && !e.shiftKey) {
+      e.preventDefault();
+      restoreHistory(historyIndex - 1);
+    } else if (key === "y" || (key === "z" && e.shiftKey)) {
+      e.preventDefault();
+      restoreHistory(historyIndex + 1);
+    }
+  });
+
+  window.addEventListener("beforeunload", e => {
+    if (isSubmitting || cleanHtml() === savedHtml) return;
+    e.preventDefault();
+    e.returnValue = "";
   });
 
   document.querySelectorAll("[data-builder-device]").forEach(button => {
@@ -313,9 +497,14 @@
   });
 
   form.addEventListener("submit", () => {
+    isSubmitting = true;
     const htmlModeActive = document.querySelector('[data-site-editor-mode="html"].active');
     htmlField.value = htmlModeActive && pageHtmlCode ? pageHtmlCode.value.trim() : cleanHtml();
     if (pageHtmlCode) pageHtmlCode.value = htmlField.value;
+    if (saveState) {
+      saveState.textContent = "Запазване...";
+      saveState.classList.remove("dirty");
+    }
   });
 
   if (!canvas.querySelector(".sf-block") && canvas.textContent.trim()) {
@@ -324,4 +513,8 @@
 
   normalizeBlocks();
   selectBlock(canvas.querySelector(".sf-block"));
+  savedHtml = cleanHtml();
+  history = [savedHtml];
+  historyIndex = 0;
+  updateHistoryUi();
 })();

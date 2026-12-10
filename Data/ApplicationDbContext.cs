@@ -30,6 +30,13 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ManagedSiteProfile> ManagedSiteProfiles => Set<ManagedSiteProfile>();
     public DbSet<PaymentRecord> PaymentRecords => Set<PaymentRecord>();
     public DbSet<TemplateDesignRevision> TemplateDesignRevisions => Set<TemplateDesignRevision>();
+    public DbSet<ServiceOffering> ServiceOfferings => Set<ServiceOffering>();
+    public DbSet<ClientServiceSubscription> ClientServiceSubscriptions => Set<ClientServiceSubscription>();
+    public DbSet<ServiceSubscriptionEvent> ServiceSubscriptionEvents => Set<ServiceSubscriptionEvent>();
+    public DbSet<SiteCredential> SiteCredentials => Set<SiteCredential>();
+    public DbSet<ContractTermination> ContractTerminations => Set<ContractTermination>();
+    public DbSet<SitePackage> SitePackages => Set<SitePackage>();
+    public DbSet<SiteExtraCharge> SiteExtraCharges => Set<SiteExtraCharge>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -60,5 +67,23 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<TemplateDesignRevision>().HasIndex(x => new { x.WebsiteTemplateId, x.CreatedAtUtc });
         builder.Entity<PaymentRecord>().Property(x => x.Amount).HasPrecision(12, 2);
         builder.Entity<Website>().Property(x => x.UptimePercent).HasPrecision(5, 2);
+        builder.Entity<ServiceOffering>().HasIndex(x => x.Code).IsUnique();
+        builder.Entity<ServiceOffering>().Property(x => x.Price).HasPrecision(12, 2);
+        builder.Entity<ClientServiceSubscription>().Property(x => x.Price).HasPrecision(12, 2);
+        builder.Entity<ClientServiceSubscription>().HasIndex(x => new { x.ClientAccountId, x.Status });
+        builder.Entity<ServiceSubscriptionEvent>().Property(x => x.Amount).HasPrecision(12, 2);
+        builder.Entity<ServiceSubscriptionEvent>()
+            .HasOne(x => x.Subscription).WithMany(x => x.Events)
+            .HasForeignKey(x => x.ClientServiceSubscriptionId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<SiteCredential>().HasIndex(x => x.WebsiteId);
+        builder.Entity<ContractTermination>().HasIndex(x => new { x.WebsiteId, x.Stage });
+        builder.Entity<ContractTermination>().Ignore(x => x.IsOpen).Ignore(x => x.DaysLeft);
+        builder.Entity<SitePackage>().HasIndex(x => x.WebsiteId).IsUnique();
+        builder.Entity<SitePackage>().HasIndex(x => x.ClientAccountId);
+        builder.Entity<SitePackage>().Property(x => x.MonthlyFee).HasPrecision(12, 2);
+        builder.Entity<SitePackage>().Property(x => x.ExtraRatePer30Min).HasPrecision(12, 2);
+        builder.Entity<SitePackage>().Ignore(x => x.ContractEndDate);
+        builder.Entity<SiteExtraCharge>().HasIndex(x => new { x.WebsiteId, x.Status });
+        builder.Entity<SiteExtraCharge>().Property(x => x.Amount).HasPrecision(12, 2);
     }
 }

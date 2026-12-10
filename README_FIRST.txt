@@ -19,3 +19,13 @@ Sys admin: sysadmin@siteflow.local
 QA: qa@siteflow.local
 Call center: callcenter@siteflow.local
 Client view: client@arkodental.bg
+Demo client with a live site: demo-client (demo.client@siteflow.local)
+  Created on start when SITEFLOW_DEMO_CLIENT_PASSWORD (or SITEFLOW_CLIENT_PASSWORD) is set.
+  Public site: /site/demo-uchilishte
+
+Forgot a password? (existing database)
+1. Set SITEFLOW_RESET_PASSWORDS=true.
+2. Set the new password in the matching variable (SITEFLOW_ADMIN_PASSWORD, SITEFLOW_STAFF_PASSWORD
+   and/or SITEFLOW_CLIENT_PASSWORD). Accounts whose variable is empty are left unchanged.
+3. Start the app once. The console prints "[SiteFlow] Password reset for ..." per account.
+4. Remove SITEFLOW_RESET_PASSWORDS again, otherwise passwords are reset on every start.

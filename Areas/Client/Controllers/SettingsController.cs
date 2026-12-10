@@ -90,6 +90,6 @@ public class SettingsController : Controller
             .Where(x => x.ClientAccountId == clientAccountId && x.UserId == userId)
             .Select(x => x.ClientRole)
             .FirstOrDefaultAsync();
-        return role is null || ClientRoles.CanManageUsers(role);
+        return role is not null && ClientRoles.CanManageUsers(role);
     }
 }

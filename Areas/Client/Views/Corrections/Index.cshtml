@@ -1,0 +1,87 @@
+@model ClientCorrectionsViewModel
+@using SiteFlow.Services
+@{
+    ViewData["Title"] = "Пакет и корекции";
+    var p = Model.Package;
+    var plan = PackagePlans.Get(p?.Plan);
+    var u = Model.Usage;
+    var percent = u?.Limit is int lim && lim > 0 ? Math.Min(100, u.Used * 100 / lim) : 0;
+    var rate = (p?.ExtraRatePer30Min ?? PackagePlans.DefaultExtraRate).ToString("0.##");
+}
+
+<div class="hero">
+    <div><h1>Пакет и корекции</h1><p>Какво включва вашият пакет и колко корекции от нашия екип ви остават за годината. Промени по съдържанието можете да правите сами в системата без ограничение.</p></div>
+</div>
+
+<div class="pkg-client-grid">
+    <section class="card">
+        <div class="card-head"><div><h3>Вашият пакет @if (p is not null) { <span class="pkg-badge pkg-@p.Plan.ToLowerInvariant()">@PackagePlans.Label(p.Plan)</span> }</h3>
+            <small>@(p is null ? "Пакетът още не е въведен. Свържете се с нас при въпроси." : (string.IsNullOrWhiteSpace(p.ContractNumber) ? "" : "Договор № " + p.ContractNumber) + (p.ContractEndDate.HasValue ? " · валиден до " + p.ContractEndDate.Value.ToString("dd.MM.yyyy") : ""))</small></div></div>
+        @if (p is not null)
+        {
+            <ul class="pkg-includes">
+                <li>Страници: @string.Join(", ", PackagePlans.BasePages)</li>
+                @foreach (var f in ServiceSubscriptionService.SplitFeatures(p.Features)) { <li>Модул „@ServiceFeatures.Label(f)“</li> }
+                <li>Самостоятелна редакция на съдържанието</li>
+                <li>@(p.CorrectionsPerYear is int c ? $"{c} корекции на година от нашия екип" : "Неограничени корекции от нашия екип"), изпълнени до @p.CorrectionSlaDays раб. дни</li>
+                <li>@(p.EduBoxProfiles == 1 ? "1 EduBox профил" : $"До {p.EduBoxProfiles} EduBox профила")</li>
+                <li>Домейн, хостинг @p.HostingGb GB, SSL защита</li>
+                @if (p.IncludesTraining) { <li>Въвеждащо обучение за администриране</li> }
+                @if (p.IncludesDomainMail) { <li>Домейн мейли</li> }
+                @if (p.VipPhoneSupport) { <li>ВИП телефонна поддръжка в работно време</li> }
+            </ul>
+            <p class="pkg-extra-note">Всичко извън пакета (нови страници извън структурата, редизайн, доработки, корекции над лимита) се заплаща по @rate € без ДДС за 30 минути. Допълнителни модули ще намерите в <a asp-controller="Services" asp-action="Index">Услуги</a>.</p>
+        }
+    </section>
+
+    <section class="card">
+        <div class="card-head"><div><h3>Нова заявка за корекция</h3><small>Опишете какво да промени нашият екип.</small></div></div>
+        @if (u is not null)
+        {
+            <div class="pkg-usage @(u.Exhausted ? "pkg-usage-over" : "")">
+                <div><strong>@(u.Unlimited ? $"Използвани {u.Used} (неограничени)" : $"Използвани {u.Used} от {u.Limit}")</strong><small>за периода @u.YearStart.ToString("dd.MM.yyyy") – @u.YearEnd.ToString("dd.MM.yyyy")</small></div>
+                @if (!u.Unlimited) { <div class="pkg-bar"><i style="width:@(percent)%"></i></div> }
+            </div>
+            @if (u.Exhausted) { <div class="svc-locked-banner">Корекциите, включени в пакета за тази година, са изчерпани. Нова заявка ще се таксува по @rate € без ДДС за 30 минути; ще получите оценка преди да започнем.</div> }
+        }
+        <form asp-action="Submit" method="post" class="form-stack">
+            <label>Страница или секция<input class="input" name="page" placeholder="Напр. Начало, Прием, Контакти" /></label>
+            <label>Какво да променим<textarea class="input" name="message" rows="5" required placeholder="Напр. Сменете снимката в началото и добавете новия телефон в Контакти."></textarea></label>
+            <button class="btn btn-primary">@(u?.Exhausted == true ? "Изпрати (извън пакета)" : "Изпрати заявка")</button>
+        </form>
+    </section>
+</div>
+
+<section class="card">
+    <div class="card-head"><div><h3>Моите заявки</h3><small>Последните 50</small></div></div>
+    <div class="table-wrap"><table class="svc-table">
+        <thead><tr><th>Заявка</th><th>Подадена</th><th>Статус</th></tr></thead>
+        <tbody>
+        @foreach (var c in Model.History)
+        {
+            <tr>
+                <td>@SitePackageService.MessageOf(c)@if (SitePackageService.IsOverLimit(c) && c.Status != CorrectionRequests.NotCounted) { <small>извън пакета</small> }</td>
+                <td>@c.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                <td><span class="svc-status @(c.Status == CorrectionRequests.Done ? "svc-active" : c.Status == CorrectionRequests.NotCounted ? "svc-cancelled" : "svc-requested")">@CorrectionRequests.Label(c.Status)</span></td>
+            </tr>
+        }
+        @if (!Model.History.Any()) { <tr><td colspan="3" class="empty">Все още няма заявки.</td></tr> }
+        </tbody>
+    </table></div>
+</section>
+
+@if (Model.Extras.Any())
+{
+    <section class="card">
+        <div class="card-head"><div><h3>Работа извън пакета</h3><small>Суми без ДДС</small></div></div>
+        <div class="table-wrap"><table class="svc-table">
+            <thead><tr><th>Какво</th><th>Време</th><th>Сума</th><th>Статус</th></tr></thead>
+            <tbody>
+            @foreach (var e in Model.Extras)
+            {
+                <tr><td>@e.Title</td><td>@(e.Minutes.HasValue ? $"{e.Minutes} мин." : "—")</td><td>@(e.Amount > 0 ? e.Amount.ToString("0.00") + " €" : "предстои оценка")</td><td><span class="svc-status @ExtraStatuses.CssClass(e.Status)">@ExtraStatuses.Label(e.Status)</span></td></tr>
+            }
+            </tbody>
+        </table></div>
+    </section>
+}

@@ -1,5 +1,6 @@
+@inject SiteFlow.Services.IContractTerminationService TerminationLookup
 @model List<Website>
-@{ ViewData["Title"] = "Сайтове"; }
+@{ ViewData["Title"] = "Сайтове"; var openTerminations = await TerminationLookup.GetOpenByWebsiteAsync(); }
 
 <div class="hero">
     <div><h1>Създадени сайтове</h1><p>Оттук се отварят всички активни, тестови и подготвяни сайтове. Може да влезете в CMS, да видите публичната версия или да проверите мобилен/таблет/десктоп изглед.</p></div>
@@ -28,8 +29,8 @@
                 var publicUrl = site.ManagedProfile is not null && !string.IsNullOrWhiteSpace(site.Domain)
                     ? $"https://{site.Domain}"
                     : $"/site/{site.ClientAccount.Slug}";
-                <tr class="@(site.ManagedProfile is not null ? "real-site-row" : "")">
-                    <td><strong>@site.Name</strong>@if (site.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }<small>@(string.IsNullOrWhiteSpace(site.Domain) ? "няма домейн" : site.Domain)</small></td>
+                <tr class="site-row-link @(site.ManagedProfile is not null ? "real-site-row" : "")" data-href="@Url.Action("Dossier", new { id = site.Id })" title="Отвори досието">
+                    <td><a class="site-name-link" asp-action="Dossier" asp-route-id="@site.Id"><strong>@site.Name</strong></a>@if (site.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }@if (openTerminations.TryGetValue(site.Id, out var siteTermination)) { <span class="term-badge" title="Договорът спира на @siteTermination.EffectiveDate.ToString("dd.MM.yyyy")">Предизвестие</span> }<small>@(string.IsNullOrWhiteSpace(site.Domain) ? "няма домейн" : site.Domain)</small></td>
                     <td>@site.ClientAccount.CompanyName<small>@site.ClientAccount.ContactEmail</small></td>
                     <td>@(site.WebsiteTemplate?.Name ?? "по избор")<small>@(site.WebsiteTemplate?.Industry ?? "")</small></td>
                     <td><span class="pill">@DisplayLabels.WebsiteStatusLabel(site.Status)</span>@if (!string.IsNullOrWhiteSpace(site.PendingArchiveAction)) { <span class="approval-pending-badge">Чака @(site.PendingArchiveAction == "Delete" ? "изтриване" : "архивиране")</span> }</td>
@@ -37,6 +38,7 @@
                     <td>@(site.LastScanAtUtc?.ToLocalTime().ToString("g") ?? "няма")</td>
                     <td>
                         <div class="table-actions">
+                            <a class="btn btn-primary btn-sm" asp-action="Dossier" asp-route-id="@site.Id">Досие</a>
                             <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Builder" asp-action="Edit" asp-route-websiteId="@site.Id">Визуално</a>
                             <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="ClientCms" asp-action="Index" asp-route-clientId="@site.ClientAccountId">CMS</a>
                             <a class="btn btn-light btn-sm" asp-area="Admin" asp-controller="Migration" asp-action="Index" asp-route-websiteId="@site.Id">Миграция</a>
@@ -66,3 +68,13 @@
         </table>
     </div>
 </section>
+
+<script>
+// Clicking anywhere on a site row (except its buttons and links) opens the site's dossier.
+document.addEventListener('click', (event) => {
+    const row = event.target.closest('tr.site-row-link');
+    if (!row || event.target.closest('a, button, form, input, select, label')) return;
+    if (window.getSelection()?.toString()) return;
+    if (event.ctrlKey || event.metaKey) window.open(row.dataset.href, '_blank'); else location.href = row.dataset.href;
+});
+</script>

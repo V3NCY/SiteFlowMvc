@@ -66,6 +66,10 @@ builder.Services.AddScoped<IRequestWorkflowService, RequestWorkflowService>();
 builder.Services.AddScoped<IWebsiteProvisioningService, WebsiteProvisioningService>();
 builder.Services.AddScoped<ICmsOperationsService, CmsOperationsService>();
 builder.Services.AddScoped<ManagedSitesImporter>();
+builder.Services.AddScoped<IServiceSubscriptionService, ServiceSubscriptionService>();
+builder.Services.AddHostedService<ServiceExpirationWorker>();
+builder.Services.AddScoped<IContractTerminationService, ContractTerminationService>();
+builder.Services.AddScoped<ISitePackageService, SitePackageService>();
 
 var app = builder.Build();
 

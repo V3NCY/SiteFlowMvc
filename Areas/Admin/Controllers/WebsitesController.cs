@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using SiteFlow.Data;
 using SiteFlow.Models;
 using SiteFlow.ViewModels;
+using SiteFlow.Services;
 
 namespace SiteFlow.Areas.Admin.Controllers;
 
@@ -139,8 +140,33 @@ public class WebsitesController : Controller
             Activities = activities,
             CurrentStage = currentStage,
             IsCompleted = isCompleted,
-            ProjectDeadlineUtc = deadlines.Count == 0 ? null : deadlines.Max()
+            ProjectDeadlineUtc = deadlines.Count == 0 ? null : deadlines.Max(),
+            Services = await _db.ClientServiceSubscriptions.AsNoTracking().Include(x => x.ServiceOffering).Include(x => x.Events)
+                .Where(x => x.ClientAccountId == website.ClientAccountId)
+                .OrderBy(x => x.Status == SubscriptionStatuses.Cancelled || x.Status == SubscriptionStatuses.Rejected || x.Status == SubscriptionStatuses.Completed)
+                .ThenByDescending(x => x.RequestedAtUtc).Take(20).ToListAsync(),
+            ServiceCatalog = await _db.ServiceOfferings.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.SortOrder).ThenBy(x => x.Name).ToListAsync(),
+            SiteCredentialCount = await _db.SiteCredentials.CountAsync(x => x.WebsiteId == website.Id),
+            Termination = await _db.ContractTerminations.AsNoTracking().Where(x => x.WebsiteId == website.Id && TerminationStages.Open.Contains(x.Stage)).OrderByDescending(x => x.CreatedAtUtc).FirstOrDefaultAsync(),
+            PackageCard = await BuildPackageCardAsync(website)
         });
+    }
+
+    private async Task<SitePackageCardViewModel> BuildPackageCardAsync(Website website)
+    {
+        var packages = HttpContext.RequestServices.GetRequiredService<ISitePackageService>();
+        return new SitePackageCardViewModel
+        {
+            Website = website,
+            Package = await _db.SitePackages.AsNoTracking().FirstOrDefaultAsync(x => x.WebsiteId == website.Id),
+            Usage = await packages.GetUsageAsync(website.Id),
+            Corrections = await _db.FormSubmissions.AsNoTracking().Where(x => x.WebsiteId == website.Id && x.FormName == CorrectionRequests.FormName)
+                .OrderByDescending(x => x.CreatedAtUtc).Take(30).ToListAsync(),
+            Extras = await _db.SiteExtraCharges.AsNoTracking().Where(x => x.WebsiteId == website.Id)
+                .OrderBy(x => x.Status == ExtraStatuses.Paid || x.Status == ExtraStatuses.Cancelled).ThenByDescending(x => x.CreatedAtUtc).Take(15).ToListAsync(),
+            PaidThroughDate = await _db.ManagedSiteProfiles.AsNoTracking().Where(x => x.WebsiteId == website.Id).Select(x => x.PaidThroughDate).FirstOrDefaultAsync(),
+            ReturnUrl = Url.Action("Dossier", new { id = website.Id }) + "#package"
+        };
     }
 
     [HttpPost, ValidateAntiForgeryToken]

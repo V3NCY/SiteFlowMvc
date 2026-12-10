@@ -7,14 +7,23 @@ document.addEventListener("keydown", event => {
   if (search) { event.preventDefault(); search.focus(); search.select(); }
 });
 document.querySelectorAll(".cms-tabs").forEach(tabset => {
-  tabset.addEventListener("click", e => {
-    const button = e.target.closest("[data-tab]"); if(!button) return;
+  const activate = target => {
     const container = tabset.parentElement;
+    const button = container.querySelector(`.cms-tabs [data-tab="${target}"]`);
+    const panel = container.querySelector("#tab-" + target);
+    if (!button || !panel) return;
     container.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
     container.querySelectorAll(".tab-panel").forEach(x => x.classList.remove("active"));
     button.classList.add("active");
-    container.querySelector("#tab-" + button.dataset.tab)?.classList.add("active");
+    panel.classList.add("active");
+  };
+  tabset.addEventListener("click", e => {
+    const button = e.target.closest("[data-tab]"); if(!button) return;
+    activate(button.dataset.tab);
+    history.replaceState(null, "", "#tab-" + button.dataset.tab);
   });
+  const initialTab = location.hash.startsWith("#tab-") ? location.hash.slice(5) : "";
+  if (initialTab) activate(initialTab);
 });
 document.querySelectorAll(".tab-jump").forEach(button => {
   button.addEventListener("click", () => {

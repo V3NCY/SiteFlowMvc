@@ -1,0 +1,226 @@
+@model SiteAccountsViewModel
+@{
+    ViewData["Title"] = "Акаунти и достъпи";
+    var isAdmin = User.IsInRole("Admin");
+    var hasOwner = Model.Members.Any(x => x.ClientRole == ClientRoles.SiteOwner);
+    var allRoles = new[] { ClientRoles.SiteOwner }.Concat(ClientRoles.AssignableRoles).ToArray();
+    var loginUrl = Url.Action("Login", "Account", new { area = "" }, Context.Request.Scheme);
+}
+
+<div class="dossier-breadcrumb"><a asp-controller="Websites" asp-action="Dossiers">Досиета</a><span>/</span><a asp-controller="Websites" asp-action="Dossier" asp-route-id="@Model.Website.Id">@Model.Client.CompanyName</a><span>/</span><strong>Акаунти и достъпи</strong></div>
+<div class="hero">
+    <div><h1>Акаунти и достъпи</h1><p>Потребители в клиентския портал и запазени данни за вход за @Model.Client.CompanyName. Паролите се пазят криптирано; всяко показване се записва в дневника.</p></div>
+    <div class="hero-actions"><a class="btn btn-light" asp-controller="Websites" asp-action="Dossier" asp-route-id="@Model.Website.Id">← Към досието</a></div>
+</div>
+
+@Html.AntiForgeryToken()
+
+<section class="card" id="users">
+    <div class="card-head"><div><h3>Потребители в портала</h3><small>@Model.Members.Count с достъп до този сайт. Ако клиент е забравил паролата си, задайте нова с „Нова парола“.</small></div></div>
+    @if (!string.IsNullOrWhiteSpace(Model.OneTimePassword))
+{
+    <div class="acc-onetime">
+        <strong>Парола за @Model.OneTimePasswordFor</strong>
+        <code>@Model.OneTimePassword</code>
+        <button type="button" class="btn btn-light btn-sm" data-copy="@Model.OneTimePassword">Копирай</button>
+        <small>Показва се само сега. Изпратете я на клиента по сигурен канал. Вход: @loginUrl</small>
+    </div>
+}
+    <div class="table-wrap">
+        <table class="acc-table">
+            <thead><tr><th>Потребител</th><th>Потребителско име</th><th>Права</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var m in Model.Members)
+            {
+                <tr class="@(m.User.IsActive ? "" : "acc-inactive")">
+                    <td><strong>@m.User.DisplayName</strong><small>@m.User.Email</small></td>
+                    <td><code>@m.User.UserName</code> <button type="button" class="acc-copy" data-copy="@m.User.UserName" title="Копирай">⧉</button></td>
+                    <td><span class="pill">@ClientRoles.Label(m.ClientRole)</span>@if (!m.User.IsActive) { <small class="svc-overdue">спрян</small> }@if (m.User.LockoutEnd.HasValue && m.User.LockoutEnd > DateTimeOffset.UtcNow) { <small class="svc-overdue">заключен след грешни опити</small> }</td>
+                    <td>
+                        @if (isAdmin)
+                        {
+                            <div class="svc-actions">
+                                <details class="svc-pop">
+                                    <summary class="btn btn-primary btn-sm">Нова парола</summary>
+                                    <form asp-action="ResetPassword" method="post" class="form-stack">
+                                        <input type="hidden" name="websiteId" value="@Model.Website.Id" /><input type="hidden" name="membershipId" value="@m.Id" />
+                                        <label>Нова парола<input class="input" name="password" type="text" autocomplete="off" placeholder="Оставете празно за автоматична" /></label>
+                                        <small>Мин. 8 символа, главна и малка буква, цифра и символ. Отключва и заключен акаунт.</small>
+                                        <button class="btn btn-primary btn-sm">Смени паролата</button>
+                                    </form>
+                                </details>
+                                <details class="svc-pop">
+                                    <summary class="btn btn-light btn-sm">Права</summary>
+                                    <form asp-action="UpdateUser" method="post" class="form-stack">
+                                        <input type="hidden" name="websiteId" value="@Model.Website.Id" /><input type="hidden" name="membershipId" value="@m.Id" />
+                                        <label>Роля<select class="input" name="clientRole">@foreach (var r in allRoles) { if (r == ClientRoles.SiteOwner && hasOwner && m.ClientRole != r) { continue; } <option value="@r" selected="@(m.ClientRole == r ? "selected" : null)">@ClientRoles.Label(r)</option> }</select></label>
+                                        <label class="checkbox"><input type="checkbox" name="isActive" value="true" checked="@(m.User.IsActive ? "checked" : null)" /> Активен (може да влиза)</label>
+                                        <button class="btn btn-light btn-sm">Запази</button>
+                                    </form>
+                                </details>
+                                <form asp-action="RemoveUser" method="post" onsubmit="return confirm('Да премахнем ли достъпа на @m.User.DisplayName до този сайт?')">
+                                    <input type="hidden" name="websiteId" value="@Model.Website.Id" /><input type="hidden" name="membershipId" value="@m.Id" />
+                                    <button class="btn btn-light btn-sm">Премахни</button>
+                                </form>
+                            </div>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (!Model.Members.Any()) { <tr><td colspan="4"><div class="empty">Още няма клиентски потребители. Създайте първия по-долу – той става главен администратор.</div></td></tr> }
+            </tbody>
+        </table>
+    </div>
+
+    @if (isAdmin)
+    {
+        <details class="acc-create" open="@(Model.Members.Any() ? null : "open")">
+            <summary class="btn btn-primary">+ Нов акаунт с права</summary>
+            <form asp-action="CreateUser" method="post" class="acc-create-form">
+                <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                <label>Име<input class="input" name="displayName" placeholder="Мария Иванова" /></label>
+                <label>Имейл за вход<input class="input" name="email" type="email" required /></label>
+                <label>Потребителско име<input class="input" name="username" placeholder="по избор – иначе имейлът" /></label>
+                <label>Права<select class="input" name="clientRole">@foreach (var r in allRoles) { if (r == ClientRoles.SiteOwner && hasOwner) { continue; } <option value="@r">@ClientRoles.Label(r)</option> }</select></label>
+                <label>Парола<input class="input" name="password" type="text" autocomplete="off" placeholder="Оставете празно за автоматична" /></label>
+                <button class="btn btn-primary">Създай акаунта</button>
+            </form>
+            <div class="acc-roles">
+                <div><strong>@ClientRoles.Label(ClientRoles.SiteOwner)</strong><span>Всичко, включително потребители и услуги. Само един на сайт.</span></div>
+                <div><strong>@ClientRoles.Label(ClientRoles.ClientAdmin)</strong><span>Съдържание, публикуване, потребители и услуги.</span></div>
+                <div><strong>@ClientRoles.Label(ClientRoles.Editor)</strong><span>Редактира съдържание, без публикуване и потребители.</span></div>
+                <div><strong>@ClientRoles.Label(ClientRoles.Viewer)</strong><span>Само преглед.</span></div>
+            </div>
+        </details>
+    }
+</section>
+
+<section class="card" id="logins">
+    <div class="card-head"><div><h3>Запазени достъпи до сайта</h3><small>Хостинг, WordPress, домейн, имейл и др. @(Model.CanRevealSecrets ? "" : "Паролите може да вижда само администратор.")</small></div></div>
+
+    @if (Model.Imported.Any() || Model.ImportedError)
+    {
+        <h4 class="acc-subtitle">От импорта на реалните сайтове</h4>
+        @if (Model.ImportedError)
+        {
+            <div class="empty">Импортираните данни не могат да бъдат разчетени на този компютър (ключът за криптиране е различен).</div>
+        }
+        <div class="acc-imported">
+            @foreach (var row in Model.Imported)
+            {
+                <div>
+                    <span>@row.Key</span>
+                    @if (row.IsSecret)
+                    {
+                        <code class="acc-secret" data-reveal-imported="@row.Key">••••••••</code>
+                        @if (Model.CanRevealSecrets) { <button type="button" class="btn btn-light btn-sm" data-reveal-imported="@row.Key">Покажи</button> }
+                    }
+                    else
+                    {
+                        <code>@row.Value</code> <button type="button" class="acc-copy" data-copy="@row.Value" title="Копирай">⧉</button>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    <div class="table-wrap">
+        <table class="acc-table">
+            <thead><tr><th>Достъп</th><th>Потребител</th><th>Парола</th><th>Обновен</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var c in Model.Credentials)
+            {
+                <tr>
+                    <td><strong>@c.Label</strong>@if (!string.IsNullOrWhiteSpace(c.LoginUrl)) { <small><a href="@c.LoginUrl" target="_blank" rel="noopener noreferrer">@c.LoginUrl</a></small> }@if (!string.IsNullOrWhiteSpace(c.Notes)) { <small>@c.Notes</small> }</td>
+                    <td><code>@c.Username</code>@if (!string.IsNullOrWhiteSpace(c.Username)) { <button type="button" class="acc-copy" data-copy="@c.Username" title="Копирай">⧉</button> }</td>
+                    <td>
+                        @if (string.IsNullOrEmpty(c.ProtectedPassword)) { <small>няма</small> }
+                        else
+                        {
+                            <code class="acc-secret" data-reveal-credential="@c.Id">••••••••</code>
+                            @if (Model.CanRevealSecrets) { <button type="button" class="btn btn-light btn-sm" data-reveal-credential="@c.Id">Покажи</button> }
+                        }
+                    </td>
+                    <td><small>@c.UpdatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy") · @c.UpdatedByName</small></td>
+                    <td>
+                        @if (isAdmin)
+                        {
+                            <div class="svc-actions">
+                                <details class="svc-pop">
+                                    <summary class="btn btn-light btn-sm">Редактирай</summary>
+                                    <form asp-action="SaveCredential" method="post" class="form-stack">
+                                        <input type="hidden" name="websiteId" value="@Model.Website.Id" /><input type="hidden" name="id" value="@c.Id" />
+                                        <label>Достъп<input class="input" name="label" value="@c.Label" required /></label>
+                                        <label>Адрес за вход<input class="input" name="loginUrl" value="@c.LoginUrl" /></label>
+                                        <label>Потребител<input class="input" name="username" value="@c.Username" autocomplete="off" /></label>
+                                        <label>Нова парола<input class="input" name="password" type="text" autocomplete="off" placeholder="празно = без промяна" /></label>
+                                        <label>Бележка<input class="input" name="notes" value="@c.Notes" /></label>
+                                        <button class="btn btn-primary btn-sm">Запази</button>
+                                    </form>
+                                </details>
+                                <form asp-action="DeleteCredential" method="post" onsubmit="return confirm('Да изтрием ли достъпа „@c.Label“?')">
+                                    <input type="hidden" name="websiteId" value="@Model.Website.Id" /><input type="hidden" name="id" value="@c.Id" />
+                                    <button class="btn btn-light btn-sm">Изтрий</button>
+                                </form>
+                            </div>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (!Model.Credentials.Any()) { <tr><td colspan="5"><div class="empty">Няма добавени достъпи.</div></td></tr> }
+            </tbody>
+        </table>
+    </div>
+
+    @if (isAdmin)
+    {
+        <details class="acc-create">
+            <summary class="btn btn-light">+ Добави достъп</summary>
+            <form asp-action="SaveCredential" method="post" class="acc-create-form">
+                <input type="hidden" name="websiteId" value="@Model.Website.Id" />
+                <label>Достъп<input class="input" name="label" required placeholder="WordPress админ, cPanel, домейн..." /></label>
+                <label>Адрес за вход<input class="input" name="loginUrl" placeholder="https://..." /></label>
+                <label>Потребител<input class="input" name="username" autocomplete="off" /></label>
+                <label>Парола<input class="input" name="password" type="text" autocomplete="off" /></label>
+                <label>Бележка<input class="input" name="notes" /></label>
+                <button class="btn btn-primary">Запази достъпа</button>
+            </form>
+        </details>
+    }
+</section>
+
+<section class="card">
+    <div class="card-head"><div><h3>Дневник на достъпите</h3><small>Кой е създавал акаунти, сменял пароли или гледал запазени пароли.</small></div></div>
+    <div class="dossier-activity-list">
+        @foreach (var a in Model.AccessLog)
+        {
+            <div class="dossier-activity"><i></i><strong>@a.UserDisplayName</strong><span>@a.Action – @a.EntityName@(string.IsNullOrWhiteSpace(a.Details) ? "" : $" ({a.Details})")</span><time>@a.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy, HH:mm")</time></div>
+        }
+        @if (!Model.AccessLog.Any()) { <div class="empty">Няма записи.</div> }
+    </div>
+</section>
+
+<script>
+(() => {
+    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+    const websiteId = @Model.Website.Id;
+    const revealUrl = '@Url.Action("Reveal")';
+    document.addEventListener('click', async (event) => {
+        const copy = event.target.closest('[data-copy]');
+        if (copy) { await navigator.clipboard.writeText(copy.dataset.copy); copy.textContent = '✓'; setTimeout(() => copy.textContent = copy.classList.contains('acc-copy') ? '⧉' : 'Копирай', 1200); return; }
+        const button = event.target.closest('button[data-reveal-credential], button[data-reveal-imported]');
+        if (!button) return;
+        const code = button.parentElement.querySelector('code.acc-secret');
+        if (button.dataset.shown) { navigator.clipboard.writeText(code.textContent); button.textContent = 'Копирано'; return; }
+        const body = new URLSearchParams({ websiteId, __RequestVerificationToken: token });
+        if (button.dataset.revealCredential) body.append('credentialId', button.dataset.revealCredential);
+        if (button.dataset.revealImported) body.append('importedKey', button.dataset.revealImported);
+        const response = await fetch(revealUrl, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+        const data = response.ok ? await response.json() : { ok: false, message: 'Няма достъп.' };
+        if (!data.ok) { alert(data.message || 'Грешка'); return; }
+        code.textContent = data.value || '(празно)';
+        button.dataset.shown = '1';
+        button.textContent = 'Копирай';
+    });
+})();
+</script>

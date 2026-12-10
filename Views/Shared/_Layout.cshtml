@@ -1,3 +1,4 @@
+@inject SiteFlow.Services.IContractTerminationService TerminationLookup
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var action = ViewContext.RouteData.Values["action"]?.ToString();
@@ -6,6 +7,7 @@
     var canManageTemplates = isSuperAdmin || User.IsInRole(TeamRoles.WebDesigner) || User.IsInRole(TeamRoles.SysAdmin);
     var canManageInfrastructure = isSuperAdmin || User.IsInRole(TeamRoles.SysAdmin);
     var currentRole = TeamRoles.FunctionalRoles.FirstOrDefault(User.IsInRole) ?? (User.IsInRole("Admin") ? TeamRoles.SuperAdmin : "Staff");
+    var terminationsDueSoon = User.IsInRole("Admin") || User.IsInRole("Staff") ? (await TerminationLookup.GetOpenByWebsiteAsync()).Values.Count(x => x.DaysLeft <= 14) : 0;
 }
 <!DOCTYPE html>
 <html lang="bg">
@@ -46,6 +48,9 @@
             <a class="nav-link @(controller == "Websites" && action != "Dossiers" && action != "Dossier" ? "active" : "")" asp-area="Admin" asp-controller="Websites" asp-action="Index"><span>🌐</span>Сайтове</a>
             <a class="nav-link @(controller == "Websites" && (action == "Dossiers" || action == "Dossier") ? "active" : "")" asp-area="Admin" asp-controller="Websites" asp-action="Dossiers"><span>▤</span>Досиета</a>
             <a class="nav-link @(controller == "Payments" ? "active" : "")" asp-area="Admin" asp-controller="Payments" asp-action="Index"><span>▤</span>Плащания</a>
+            <a class="nav-link @(controller == "Packages" ? "active" : "")" asp-area="Admin" asp-controller="Packages" asp-action="Index"><span>▣</span>Пакети</a>
+            <a class="nav-link @(controller == "Services" ? "active" : "")" asp-area="Admin" asp-controller="Services" asp-action="Index"><span>✚</span>Услуги</a>
+            <a class="nav-link @(controller == "Terminations" ? "active" : "")" asp-area="Admin" asp-controller="Terminations" asp-action="Index"><span>⏻</span><span class="nav-text">Прекратявания</span>@if (terminationsDueSoon > 0) { <b class="nav-count" title="Изтичат до 14 дни">@terminationsDueSoon</b> }</a>
             <a class="nav-link @(controller == "ProjectControl" ? "active" : "")" asp-area="Admin" asp-controller="ProjectControl" asp-action="Index"><span>◎</span>Контролна стая</a>
             @if (canManageTemplates)
             {

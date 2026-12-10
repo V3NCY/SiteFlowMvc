@@ -1,0 +1,51 @@
+@model TerminationsBoardViewModel
+@{
+    ViewData["Title"] = "Прекратявания";
+    string DaysClass(ContractTermination t) => !t.IsOpen ? "" : t.DaysLeft < 0 ? "term-overdue" : t.DaysLeft <= 3 ? "term-critical" : t.DaysLeft <= 14 ? "term-soon" : "";
+    string DaysText(ContractTermination t) => t.DaysLeft < 0 ? $"просрочено с {-t.DaysLeft} дни" : t.DaysLeft == 0 ? "днес" : $"остават {t.DaysLeft} дни";
+}
+
+<div class="hero">
+    <div><h1>Прекратявания на договори</h1><p>Сайтове с подадено предизвестие. Сайтът работи до датата на прекратяване; след това се архивира или предава. Регистрирайте ново предизвестие от досието на сайта.</p></div>
+    <div class="hero-actions"><a class="btn btn-light" asp-controller="Websites" asp-action="Dossiers">Досиета</a></div>
+</div>
+
+<div class="payment-summary">
+    <div class="payment-summary-item due-soon"><span>Активни предизвестия</span><strong>@Model.OpenCount</strong><small>още не са приключени</small></div>
+    <div class="payment-summary-item overdue"><span>До 14 дни</span><strong>@Model.DueIn14</strong><small>@(Model.Overdue > 0 ? $"{Model.Overdue} с изтекъл срок" : "наближаващ край")</small></div>
+    <div class="payment-summary-item unknown"><span>Приход под риск</span><strong>@Model.MonthlyAtRisk.ToString("0.00") €</strong><small>месечно от услуги</small></div>
+    <a asp-action="Index" asp-route-showWithdrawn="@(!Model.ShowWithdrawn)" class="payment-summary-item paid @(Model.ShowWithdrawn ? "active" : "")"><span>Задържани клиенти</span><strong>@Model.WithdrawnLast90</strong><small>оттеглени за 90 дни · @(Model.ShowWithdrawn ? "скрий" : "покажи")</small></a>
+</div>
+
+<div class="term-board">
+    @foreach (var stage in TerminationStages.Board.Concat(Model.ShowWithdrawn ? new[] { TerminationStages.Withdrawn } : Array.Empty<string>()))
+    {
+        var column = Model.Items.Where(x => x.Stage == stage).ToList();
+        <section class="term-column term-@stage.ToLowerInvariant()">
+            <header><strong>@TerminationStages.Label(stage)</strong><span>@column.Count</span><small>@TerminationStages.Hint(stage)</small></header>
+            @foreach (var t in column)
+            {
+                <article class="term-card @DaysClass(t)">
+                    <div class="term-card-head">
+                        @if (t.IsOpen) { <a asp-controller="Websites" asp-action="Dossier" asp-route-id="@t.WebsiteId"><strong>@t.ClientAccount.CompanyName</strong></a> }
+                        else { <strong>@t.ClientAccount.CompanyName</strong> }
+                        @if (t.IsOpen) { <span class="term-days">@DaysText(t)</span> }
+                    </div>
+                    <small>@(string.IsNullOrWhiteSpace(t.Website.Domain) ? "без домейн" : t.Website.Domain)@(Model.FeeText.TryGetValue(t.WebsiteId, out var fee) ? $" · {fee}" : "")</small>
+                    <dl>
+                        <div><dt>Получено</dt><dd>@t.ReceivedOn.ToString("dd.MM.yyyy")</dd></div>
+                        <div><dt>Спира на</dt><dd>@t.EffectiveDate.ToString("dd.MM.yyyy")</dd></div>
+                        <div><dt>Причина</dt><dd>@TerminationReasons.Label(t.Reason)</dd></div>
+                        <div><dt>След края</dt><dd>@TerminationEndActions.Label(t.EndAction)</dd></div>
+                    </dl>
+                    @if (!string.IsNullOrWhiteSpace(t.ReasonDetails)) { <p class="term-note">„@t.ReasonDetails“</p> }
+                    @if (!string.IsNullOrWhiteSpace(t.Notes)) { <p class="term-note">@t.Notes</p> }
+                    @if (t.Stage == TerminationStages.Completed) { <small>Приключено @t.CompletedAtUtc?.ToLocalTime().ToString("dd.MM.yyyy") · <a asp-controller="Archive" asp-action="Index">в архива</a></small> }
+                    @if (t.Stage == TerminationStages.Withdrawn) { <small>Оттеглено @t.WithdrawnAtUtc?.ToLocalTime().ToString("dd.MM.yyyy")</small> }
+                    <partial name="_TerminationActions" model="t" />
+                </article>
+            }
+            @if (!column.Any()) { <div class="empty">Няма</div> }
+        </section>
+    }
+</div>

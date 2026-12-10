@@ -109,7 +109,7 @@ public class BuilderController : Controller
             .Where(x => x.ClientAccountId == clientAccountId && x.UserId == userId)
             .Select(x => x.ClientRole)
             .FirstOrDefaultAsync();
-        return role is null || ClientRoles.CanEditContent(role);
+        return role is not null && ClientRoles.CanEditContent(role);
     }
 
     private async Task<bool> CanPublishAsync(int clientAccountId)

@@ -6,6 +6,8 @@ namespace SiteFlow.Data;
 
 public static class SeedData
 {
+    private static bool ResetPasswords;
+
     public static async Task InitializeAsync(IServiceProvider services)
     {
         var db = services.GetRequiredService<ApplicationDbContext>();
@@ -22,6 +24,9 @@ public static class SeedData
         var adminPassword = Environment.GetEnvironmentVariable("SITEFLOW_ADMIN_PASSWORD");
         var staffPassword = Environment.GetEnvironmentVariable("SITEFLOW_STAFF_PASSWORD");
         var clientPassword = Environment.GetEnvironmentVariable("SITEFLOW_CLIENT_PASSWORD");
+        // Opt-in recovery: when SITEFLOW_RESET_PASSWORDS=true, existing seeded accounts get their password
+        // reset to the value of the matching SITEFLOW_*_PASSWORD variable (skipped when that variable is empty).
+        ResetPasswords = string.Equals(Environment.GetEnvironmentVariable("SITEFLOW_RESET_PASSWORDS"), "true", StringComparison.OrdinalIgnoreCase);
 
         var venceslava = await EnsureUserAsync(userManager, "admin-venceslava@siteflow.local", adminPassword, "Venceslava Georgieva", "Design", "Web Designer", "Admin", "admin-venceslava");
         if (!await userManager.IsInRoleAsync(venceslava, "Staff")) await userManager.AddToRoleAsync(venceslava, "Staff");
@@ -37,7 +42,12 @@ public static class SeedData
 
         var templates = await EnsureEducationTemplatesAsync(db);
 
-        if (await db.ClientAccounts.AnyAsync()) return;
+        await EnsureServiceCatalogAsync(db);
+
+        var hasClients = await db.ClientAccounts.AnyAsync();
+        await EnsureDemoClientAsync(db, userManager, templates, venceslava.Id);
+        await EnsurePackagesAsync(db);
+        if (hasClients) return;
 
         var arko = new ClientAccount { CompanyName = "Arko Dental", Slug = "arko-dental", ContactName = "Maria Ivanova", ContactEmail = "client@arkodental.bg", ContactPhone = "+359 888 000 111" };
         var bella = new ClientAccount { CompanyName = "Bella Home", Slug = "bella-home", ContactName = "Elena Petrova", ContactEmail = "shop@bellahome.bg" };
@@ -182,6 +192,147 @@ public static class SeedData
                 CONSTRAINT "FK_TemplateDesignRevisions_WebsiteTemplates_WebsiteTemplateId" FOREIGN KEY ("WebsiteTemplateId") REFERENCES "WebsiteTemplates" ("Id") ON DELETE CASCADE
             );
             CREATE INDEX IF NOT EXISTS "IX_TemplateDesignRevisions_WebsiteTemplateId_CreatedAtUtc" ON "TemplateDesignRevisions" ("WebsiteTemplateId", "CreatedAtUtc");
+            """);
+
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS "ServiceOfferings" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ServiceOfferings" PRIMARY KEY AUTOINCREMENT,
+                "Code" TEXT NOT NULL,
+                "Name" TEXT NOT NULL,
+                "Category" TEXT NOT NULL DEFAULT 'AddOn',
+                "Description" TEXT NOT NULL DEFAULT '',
+                "Price" TEXT NOT NULL DEFAULT '0',
+                "Currency" TEXT NOT NULL DEFAULT 'EUR',
+                "BillingPeriod" TEXT NOT NULL DEFAULT 'Monthly',
+                "FeatureKey" TEXT NOT NULL DEFAULT '',
+                "LocksFeature" INTEGER NOT NULL DEFAULT 0,
+                "IsActive" INTEGER NOT NULL DEFAULT 1,
+                "SortOrder" INTEGER NOT NULL DEFAULT 0,
+                "CreatedAtUtc" TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_ServiceOfferings_Code" ON "ServiceOfferings" ("Code");
+
+            CREATE TABLE IF NOT EXISTS "ClientServiceSubscriptions" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ClientServiceSubscriptions" PRIMARY KEY AUTOINCREMENT,
+                "ClientAccountId" INTEGER NOT NULL,
+                "ServiceOfferingId" INTEGER NOT NULL,
+                "Status" TEXT NOT NULL DEFAULT 'Requested',
+                "Price" TEXT NOT NULL DEFAULT '0',
+                "Currency" TEXT NOT NULL DEFAULT 'EUR',
+                "BillingPeriod" TEXT NOT NULL DEFAULT 'Monthly',
+                "RequestedAtUtc" TEXT NOT NULL,
+                "RequestedByUserId" TEXT NULL,
+                "ActivatedAtUtc" TEXT NULL,
+                "PaidThroughDate" TEXT NULL,
+                "CancelRequestedAtUtc" TEXT NULL,
+                "EndedAtUtc" TEXT NULL,
+                "ClientNote" TEXT NOT NULL DEFAULT '',
+                "InternalNote" TEXT NOT NULL DEFAULT '',
+                CONSTRAINT "FK_ClientServiceSubscriptions_ClientAccounts_ClientAccountId" FOREIGN KEY ("ClientAccountId") REFERENCES "ClientAccounts" ("Id") ON DELETE CASCADE,
+                CONSTRAINT "FK_ClientServiceSubscriptions_ServiceOfferings_ServiceOfferingId" FOREIGN KEY ("ServiceOfferingId") REFERENCES "ServiceOfferings" ("Id") ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS "IX_ClientServiceSubscriptions_ClientAccountId_Status" ON "ClientServiceSubscriptions" ("ClientAccountId", "Status");
+            CREATE INDEX IF NOT EXISTS "IX_ClientServiceSubscriptions_ServiceOfferingId" ON "ClientServiceSubscriptions" ("ServiceOfferingId");
+
+            CREATE TABLE IF NOT EXISTS "ServiceSubscriptionEvents" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ServiceSubscriptionEvents" PRIMARY KEY AUTOINCREMENT,
+                "ClientServiceSubscriptionId" INTEGER NOT NULL,
+                "Action" TEXT NOT NULL DEFAULT '',
+                "Details" TEXT NOT NULL DEFAULT '',
+                "Amount" TEXT NULL,
+                "Currency" TEXT NOT NULL DEFAULT 'EUR',
+                "UserId" TEXT NULL,
+                "UserDisplayName" TEXT NOT NULL DEFAULT '',
+                "CreatedAtUtc" TEXT NOT NULL,
+                CONSTRAINT "FK_ServiceSubscriptionEvents_ClientServiceSubscriptions_ClientServiceSubscriptionId" FOREIGN KEY ("ClientServiceSubscriptionId") REFERENCES "ClientServiceSubscriptions" ("Id") ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS "IX_ServiceSubscriptionEvents_ClientServiceSubscriptionId" ON "ServiceSubscriptionEvents" ("ClientServiceSubscriptionId");
+
+            CREATE TABLE IF NOT EXISTS "SiteCredentials" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_SiteCredentials" PRIMARY KEY AUTOINCREMENT,
+                "WebsiteId" INTEGER NOT NULL,
+                "Label" TEXT NOT NULL,
+                "LoginUrl" TEXT NOT NULL DEFAULT '',
+                "Username" TEXT NOT NULL DEFAULT '',
+                "ProtectedPassword" TEXT NOT NULL DEFAULT '',
+                "Notes" TEXT NOT NULL DEFAULT '',
+                "CreatedAtUtc" TEXT NOT NULL,
+                "UpdatedAtUtc" TEXT NOT NULL,
+                "UpdatedByName" TEXT NOT NULL DEFAULT '',
+                CONSTRAINT "FK_SiteCredentials_Websites_WebsiteId" FOREIGN KEY ("WebsiteId") REFERENCES "Websites" ("Id") ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS "IX_SiteCredentials_WebsiteId" ON "SiteCredentials" ("WebsiteId");
+            CREATE TABLE IF NOT EXISTS "ContractTerminations" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ContractTerminations" PRIMARY KEY AUTOINCREMENT,
+                "WebsiteId" INTEGER NOT NULL,
+                "ClientAccountId" INTEGER NOT NULL,
+                "ReceivedOn" TEXT NOT NULL,
+                "EffectiveDate" TEXT NOT NULL,
+                "Reason" TEXT NOT NULL DEFAULT 'Other',
+                "ReasonDetails" TEXT NOT NULL DEFAULT '',
+                "EndAction" TEXT NOT NULL DEFAULT 'Archive',
+                "Stage" TEXT NOT NULL DEFAULT 'Received',
+                "Notes" TEXT NOT NULL DEFAULT '',
+                "CreatedByUserId" TEXT NULL,
+                "CreatedByName" TEXT NOT NULL DEFAULT '',
+                "CreatedAtUtc" TEXT NOT NULL,
+                "UpdatedAtUtc" TEXT NOT NULL,
+                "CompletedAtUtc" TEXT NULL,
+                "WithdrawnAtUtc" TEXT NULL,
+                CONSTRAINT "FK_ContractTerminations_Websites_WebsiteId" FOREIGN KEY ("WebsiteId") REFERENCES "Websites" ("Id") ON DELETE CASCADE,
+                CONSTRAINT "FK_ContractTerminations_ClientAccounts_ClientAccountId" FOREIGN KEY ("ClientAccountId") REFERENCES "ClientAccounts" ("Id") ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS "IX_ContractTerminations_WebsiteId_Stage" ON "ContractTerminations" ("WebsiteId", "Stage");
+            CREATE INDEX IF NOT EXISTS "IX_ContractTerminations_ClientAccountId" ON "ContractTerminations" ("ClientAccountId");
+            CREATE TABLE IF NOT EXISTS "SitePackages" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_SitePackages" PRIMARY KEY AUTOINCREMENT,
+                "WebsiteId" INTEGER NOT NULL,
+                "ClientAccountId" INTEGER NOT NULL,
+                "Plan" TEXT NOT NULL DEFAULT 'Standard',
+                "ContractNumber" TEXT NOT NULL DEFAULT '',
+                "ContractDate" TEXT NULL,
+                "TermMonths" INTEGER NOT NULL DEFAULT 24,
+                "MonthlyFee" TEXT NOT NULL DEFAULT '0',
+                "Currency" TEXT NOT NULL DEFAULT 'EUR',
+                "CorrectionsPerYear" INTEGER NULL,
+                "CorrectionSlaDays" INTEGER NOT NULL DEFAULT 2,
+                "EduBoxProfiles" INTEGER NOT NULL DEFAULT 0,
+                "HostingGb" INTEGER NOT NULL DEFAULT 0,
+                "IncludesTraining" INTEGER NOT NULL DEFAULT 0,
+                "IncludesDomainMail" INTEGER NOT NULL DEFAULT 0,
+                "VipPhoneSupport" INTEGER NOT NULL DEFAULT 0,
+                "Features" TEXT NOT NULL DEFAULT '',
+                "ExtraRatePer30Min" TEXT NOT NULL DEFAULT '36',
+                "Notes" TEXT NOT NULL DEFAULT '',
+                "Source" TEXT NOT NULL DEFAULT 'Manual',
+                "CreatedAtUtc" TEXT NOT NULL,
+                "UpdatedAtUtc" TEXT NOT NULL,
+                "UpdatedByName" TEXT NOT NULL DEFAULT '',
+                CONSTRAINT "FK_SitePackages_Websites_WebsiteId" FOREIGN KEY ("WebsiteId") REFERENCES "Websites" ("Id") ON DELETE CASCADE,
+                CONSTRAINT "FK_SitePackages_ClientAccounts_ClientAccountId" FOREIGN KEY ("ClientAccountId") REFERENCES "ClientAccounts" ("Id") ON DELETE CASCADE
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_SitePackages_WebsiteId" ON "SitePackages" ("WebsiteId");
+            CREATE INDEX IF NOT EXISTS "IX_SitePackages_ClientAccountId" ON "SitePackages" ("ClientAccountId");
+            CREATE TABLE IF NOT EXISTS "SiteExtraCharges" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_SiteExtraCharges" PRIMARY KEY AUTOINCREMENT,
+                "WebsiteId" INTEGER NOT NULL,
+                "ClientAccountId" INTEGER NOT NULL,
+                "Kind" TEXT NOT NULL DEFAULT 'OneTime',
+                "Title" TEXT NOT NULL,
+                "Details" TEXT NOT NULL DEFAULT '',
+                "Minutes" INTEGER NULL,
+                "Amount" TEXT NOT NULL DEFAULT '0',
+                "Currency" TEXT NOT NULL DEFAULT 'EUR',
+                "Status" TEXT NOT NULL DEFAULT 'Open',
+                "FormSubmissionId" INTEGER NULL,
+                "CreatedAtUtc" TEXT NOT NULL,
+                "CreatedByName" TEXT NOT NULL DEFAULT '',
+                "PaidAtUtc" TEXT NULL,
+                CONSTRAINT "FK_SiteExtraCharges_Websites_WebsiteId" FOREIGN KEY ("WebsiteId") REFERENCES "Websites" ("Id") ON DELETE CASCADE,
+                CONSTRAINT "FK_SiteExtraCharges_ClientAccounts_ClientAccountId" FOREIGN KEY ("ClientAccountId") REFERENCES "ClientAccounts" ("Id") ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS "IX_SiteExtraCharges_WebsiteId_Status" ON "SiteExtraCharges" ("WebsiteId", "Status");
+            CREATE INDEX IF NOT EXISTS "IX_SiteExtraCharges_ClientAccountId" ON "SiteExtraCharges" ("ClientAccountId");
             """);
 
         await EnsureColumnAsync(db, "WebsiteRequests", "IsArchived", "INTEGER NOT NULL DEFAULT 0");
@@ -451,9 +602,141 @@ public static class SeedData
             user.IsActive = true;
             var updated = await userManager.UpdateAsync(user);
             if (!updated.Succeeded) throw new InvalidOperationException(string.Join("; ", updated.Errors.Select(e => e.Description)));
+
+            if (ResetPasswords && !string.IsNullOrWhiteSpace(password))
+            {
+                var token = await userManager.GeneratePasswordResetTokenAsync(user);
+                var reset = await userManager.ResetPasswordAsync(user, token, password);
+                if (!reset.Succeeded) throw new InvalidOperationException($"Password reset for {email} failed: " + string.Join("; ", reset.Errors.Select(e => e.Description)));
+                await userManager.SetLockoutEndDateAsync(user, null);
+                await userManager.ResetAccessFailedCountAsync(user);
+                Console.WriteLine($"[SiteFlow] Password reset for {email}.");
+            }
         }
         if (!await userManager.IsInRoleAsync(user, role)) await userManager.AddToRoleAsync(user, role);
         return user;
+    }
+
+    // Starter catalog. Only adds services whose Code is missing, so edits made in the admin are kept.
+    // Prices are placeholders; nothing is locked (LocksFeature = false) until an admin enables it.
+    private static async Task EnsureServiceCatalogAsync(ApplicationDbContext db)
+    {
+        var catalog = new[]
+        {
+            new ServiceOffering { Code = "addon-assistant", Name = "AI помощник Боби", Category = ServiceCategories.AddOn, BillingPeriod = BillingPeriods.Monthly, Price = 9m, SortOrder = 100, FeatureKey = ServiceFeatures.Assistant, Description = "AI помощник в портала, който пише и редактира текстове за новини, страници и събития." },
+            new ServiceOffering { Code = "addon-seo", Name = "Разширено SEO", Category = ServiceCategories.AddOn, BillingPeriod = BillingPeriods.Monthly, Price = 12m, SortOrder = 110, FeatureKey = ServiceFeatures.Seo, Description = "SEO модул, месечен одит и отчет с препоръки." },
+            new ServiceOffering { Code = "addon-forms", Name = "Онлайн формуляри и записвания", Category = ServiceCategories.AddOn, BillingPeriod = BillingPeriods.Monthly, Price = 5m, SortOrder = 120, FeatureKey = ServiceFeatures.Forms, Description = "Формуляри за контакт, прием и записване за събития с известия по имейл." },
+            new ServiceOffering { Code = "addon-backups", Name = "Ежедневни бекъпи", Category = ServiceCategories.AddOn, BillingPeriod = BillingPeriods.Monthly, Price = 5m, SortOrder = 130, Description = "Автоматично копие всеки ден, пазено 30 дни, с възстановяване при нужда." },
+            new ServiceOffering { Code = "addon-monitoring", Name = "Мониторинг 24/7", Category = ServiceCategories.AddOn, BillingPeriod = BillingPeriods.Monthly, Price = 4m, SortOrder = 140, Description = "Проверка на сайта на всеки няколко минути и известие при срив." },
+            new ServiceOffering { Code = "addon-language", Name = "Допълнителен език", Category = ServiceCategories.AddOn, BillingPeriod = BillingPeriods.Monthly, Price = 6m, SortOrder = 150, Description = "Втора езикова версия на сайта (английски, немски и др.)." },
+            new ServiceOffering { Code = "addon-storage", Name = "Допълнително място +5 GB", Category = ServiceCategories.AddOn, BillingPeriod = BillingPeriods.Monthly, Price = 3m, SortOrder = 160, Description = "Повече място за снимки, видео и документи." },
+            new ServiceOffering { Code = "addon-users", Name = "Допълнителни потребители", Category = ServiceCategories.AddOn, BillingPeriod = BillingPeriods.Monthly, Price = 3m, SortOrder = 170, Description = "+5 потребителя в CMS с отделни права." },
+            new ServiceOffering { Code = "addon-domain-mail", Name = "Домейн и имейл адреси", Category = ServiceCategories.AddOn, BillingPeriod = BillingPeriods.Yearly, Price = 30m, SortOrder = 180, Description = "Поддръжка на собствен домейн и до 10 имейл адреса." },
+            new ServiceOffering { Code = "addon-support-hours", Name = "Часове поддръжка (5 ч./месец)", Category = ServiceCategories.AddOn, BillingPeriod = BillingPeriods.Monthly, Price = 50m, SortOrder = 190, Description = "Пакет часове за промени, нови страници и съдържание от нашия екип." },
+            new ServiceOffering { Code = "addon-accessibility", Name = "Достъпност (WCAG)", Category = ServiceCategories.AddOn, BillingPeriod = BillingPeriods.Yearly, Price = 60m, SortOrder = 200, Description = "Годишна проверка и корекции за достъпност на сайта." },
+            new ServiceOffering { Code = "once-redesign", Name = "Редизайн / смяна на шаблон", Category = ServiceCategories.OneTime, BillingPeriod = BillingPeriods.OneTime, Price = 250m, SortOrder = 300, Description = "Нов дизайн или преминаване към друг шаблон със запазване на съдържанието." },
+            new ServiceOffering { Code = "once-migration", Name = "Миграция от стар сайт", Category = ServiceCategories.OneTime, BillingPeriod = BillingPeriods.OneTime, Price = 150m, SortOrder = 310, Description = "Пренасяне на страници, новини и документи от предишния сайт." },
+            new ServiceOffering { Code = "once-training", Name = "Обучение на екипа", Category = ServiceCategories.OneTime, BillingPeriod = BillingPeriods.OneTime, Price = 80m, SortOrder = 320, Description = "Онлайн обучение (2 ч.) за работа с CMS." },
+            new ServiceOffering { Code = "once-content", Name = "Снимки и текстове", Category = ServiceCategories.OneTime, BillingPeriod = BillingPeriods.OneTime, Price = 200m, SortOrder = 330, Description = "Професионални снимки и написване на текстове за основните страници." },
+            // Extras outside the contract packages (чл. 3.5 и 7.3: модулите се заплащат еднократно, доработките – 36 € / 30 мин.).
+            new ServiceOffering { Code = "once-module-news", Name = "Модул Новини", Category = ServiceCategories.OneTime, BillingPeriod = BillingPeriods.OneTime, Price = 72m, SortOrder = 340, FeatureKey = ServiceFeatures.News, Description = "Добавя раздел Новини към сайт с пакет Старт. Включен в Стандарт и Стандарт+." },
+            new ServiceOffering { Code = "once-module-events", Name = "Модул Календар на събития", Category = ServiceCategories.OneTime, BillingPeriod = BillingPeriods.OneTime, Price = 72m, SortOrder = 350, FeatureKey = ServiceFeatures.Events, Description = "Календар на събитията в сайта. Включен в Стандарт+." },
+            new ServiceOffering { Code = "once-extra-page", Name = "Нова страница извън пакета", Category = ServiceCategories.OneTime, BillingPeriod = BillingPeriods.OneTime, Price = 36m, SortOrder = 360, Description = "Нова страница или подстраница извън структурата на пакета. Цена за 30 мин. работа; по-сложните се оценяват предварително." },
+            new ServiceOffering { Code = "once-extra-work", Name = "Извънредна поддръжка / доработка", Category = ServiceCategories.OneTime, BillingPeriod = BillingPeriods.OneTime, Price = 36m, SortOrder = 370, Description = "Редизайн, доработки и корекции над лимита на пакета: 36 € без ДДС за всеки започнати 30 минути." }
+        };
+
+        // Contract packages are kept per site (SitePackages), no longer as services in the catalog.
+        await db.ServiceOfferings.Where(x => x.Code.StartsWith("pkg-") && x.IsActive).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false));
+
+        var existingCodes = (await db.ServiceOfferings.Select(x => x.Code).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missing = catalog.Where(x => !existingCodes.Contains(x.Code)).ToList();
+        if (missing.Count == 0) return;
+        db.ServiceOfferings.AddRange(missing);
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task EnsurePackagesAsync(ApplicationDbContext db)
+    {
+        var imported = await SiteFlow.Services.SitePackageService.ImportFromProfilesAsync(db);
+        if (imported > 0) Console.WriteLine($"[SiteFlow] Imported {imported} site packages from the managed sites table.");
+
+        var demo = await db.Websites.Include(x => x.ClientAccount).FirstOrDefaultAsync(x => x.ClientAccount.Slug == "demo-uchilishte");
+        if (demo is null || await db.SitePackages.AnyAsync(x => x.WebsiteId == demo.Id)) return;
+        var plan = PackagePlans.Get(PackagePlans.StandardPlus)!;
+        var package = new SitePackage { WebsiteId = demo.Id, ClientAccountId = demo.ClientAccountId, ContractNumber = "DEMO-001", ContractDate = DateTime.Today.AddMonths(-3), MonthlyFee = PackagePlans.FeeEur(plan), Notes = "Демо договор", UpdatedByName = "Демо" };
+        PackagePlans.ApplyDefaults(package, plan);
+        db.SitePackages.Add(package);
+        await db.SaveChangesAsync();
+    }
+
+    // Demo client with a live, published website. Login: demo-client / demo.client@siteflow.local,
+    // password from SITEFLOW_DEMO_CLIENT_PASSWORD (falls back to SITEFLOW_CLIENT_PASSWORD).
+    private static async Task EnsureDemoClientAsync(ApplicationDbContext db, UserManager<ApplicationUser> userManager, List<WebsiteTemplate> templates, string adminUserId)
+    {
+        const string demoEmail = "demo.client@siteflow.local";
+        const string demoSlug = "demo-uchilishte";
+
+        var password = Environment.GetEnvironmentVariable("SITEFLOW_DEMO_CLIENT_PASSWORD");
+        if (string.IsNullOrWhiteSpace(password)) password = Environment.GetEnvironmentVariable("SITEFLOW_CLIENT_PASSWORD");
+        if (await userManager.FindByEmailAsync(demoEmail) is null && string.IsNullOrWhiteSpace(password))
+        {
+            Console.WriteLine("[SiteFlow] Demo client skipped: set SITEFLOW_DEMO_CLIENT_PASSWORD to create it.");
+            return;
+        }
+
+        var user = await EnsureUserAsync(userManager, demoEmail, password, "Демо Клиент", "Client", ClientRoles.Label(ClientRoles.SiteOwner), "Client", "demo-client");
+
+        var client = await db.ClientAccounts.FirstOrDefaultAsync(x => x.Slug == demoSlug);
+        if (client is null)
+        {
+            client = new ClientAccount { CompanyName = "СУ „Демо“ – примерно училище", Slug = demoSlug, ContactName = "Демо Клиент", ContactEmail = demoEmail, ContactPhone = "+359 2 000 0000" };
+            db.ClientAccounts.Add(client);
+            await db.SaveChangesAsync();
+
+            var template = templates.FirstOrDefault(x => x.Slug == "uchilishten-portal-klasika") ?? templates.FirstOrDefault();
+            var website = new Website
+            {
+                ClientAccountId = client.Id,
+                WebsiteTemplateId = template?.Id,
+                Name = "СУ „Демо“",
+                Domain = "demo-uchilishte.siteflow.local",
+                Status = WebsiteStatus.Healthy,
+                IsMonitoringEnabled = false,
+                UptimePercent = 100m,
+                DefaultLanguage = "bg"
+            };
+            db.Websites.Add(website);
+            await db.SaveChangesAsync();
+
+            var now = DateTime.UtcNow;
+            db.CmsPages.AddRange(
+                new CmsPage { WebsiteId = website.Id, Title = "Начало", Slug = "", MenuOrder = 0, Status = ContentStatus.Published, MetaTitle = "СУ „Демо“", MetaDescription = "Примерен училищен сайт в SiteFlow.", UpdatedByUserId = adminUserId,
+                    BodyHtml = "<h1>Добре дошли в СУ „Демо“</h1><p>Това е примерен сайт, създаден в SiteFlow. Редактирайте страниците, новините и събитията от клиентския портал.</p><h2>Защо да изберете нас</h2><ul><li>Профилирани паралелки по STEM и чужди езици</li><li>Модерна материална база и библиотека</li><li>Извънкласни клубове и спорт</li></ul>" },
+                new CmsPage { WebsiteId = website.Id, Title = "За училището", Slug = "za-nas", MenuOrder = 1, Status = ContentStatus.Published, MetaTitle = "За училището | СУ „Демо“", MetaDescription = "История, мисия и екип.", UpdatedByUserId = adminUserId,
+                    BodyHtml = "<h1>За училището</h1><p>СУ „Демо“ обучава ученици от 1. до 12. клас. Нашата мисия е да създаваме любознателни, отговорни и уверени млади хора.</p><h2>Екип</h2><p>Над 60 преподаватели с опит в иновативното обучение.</p>" },
+                new CmsPage { WebsiteId = website.Id, Title = "Прием", Slug = "priem", MenuOrder = 2, Status = ContentStatus.Published, MetaTitle = "Прием | СУ „Демо“", MetaDescription = "Прием в 1., 5. и 8. клас.", UpdatedByUserId = adminUserId,
+                    BodyHtml = "<h1>Прием</h1><p>Приемът в 1., 5. и 8. клас се извършва по графика на Министерството на образованието и науката.</p><ol><li>Подаване на заявление</li><li>Класиране</li><li>Записване</li></ol>" },
+                new CmsPage { WebsiteId = website.Id, Title = "Контакти", Slug = "kontakti", MenuOrder = 3, Status = ContentStatus.Published, MetaTitle = "Контакти | СУ „Демо“", MetaDescription = "Адрес, телефон и имейл.", UpdatedByUserId = adminUserId,
+                    BodyHtml = "<h1>Контакти</h1><p>гр. София, ул. „Примерна“ 1</p><p>Телефон: +359 2 000 0000</p><p>Имейл: demo.client@siteflow.local</p>" },
+                new CmsPage { WebsiteId = website.Id, Title = "Кариери", Slug = "karieri", MenuOrder = 4, Status = ContentStatus.Draft, UpdatedByUserId = adminUserId,
+                    BodyHtml = "<h1>Кариери</h1><p>Чернова: свободни позиции за учители.</p>" }
+            );
+
+            db.PortalContentItems.AddRange(
+                new PortalContentItem { WebsiteId = website.Id, Type = "News", Title = "Започна новата учебна година", Slug = "nova-uchebna-godina", Category = "Новини", Summary = "Тържествено откриване на учебната година в двора на училището.", BodyHtml = "<p>С много усмивки посрещнахме учениците и родителите на 15 септември.</p>", Status = ContentStatus.Published, IsFeatured = true, PublishedAtUtc = now.AddDays(-5), UpdatedByUserId = adminUserId },
+                new PortalContentItem { WebsiteId = website.Id, Type = "News", Title = "Отбор по роботика спечели първо място", Slug = "robotika-parvo-myasto", Category = "Постижения", Summary = "Нашите ученици спечелиха национално състезание по роботика.", BodyHtml = "<p>Поздравления за отбора и неговия ръководител!</p>", Status = ContentStatus.Published, PublishedAtUtc = now.AddDays(-2), UpdatedByUserId = adminUserId },
+                new PortalContentItem { WebsiteId = website.Id, Type = "Event", Title = "Ден на отворените врати", Slug = "den-na-otvorenite-vrati", Category = "Прием", Summary = "Запознайте се с училището, преподавателите и програмите.", BodyHtml = "<p>Очакваме ви в 10:00 ч. във фоайето на училището.</p>", Status = ContentStatus.Published, EventStartUtc = now.AddDays(14).Date.AddHours(8), EventEndUtc = now.AddDays(14).Date.AddHours(12), PublishedAtUtc = now.AddDays(-1), UpdatedByUserId = adminUserId },
+                new PortalContentItem { WebsiteId = website.Id, Type = "Document", Title = "Правилник за дейността на училището", Slug = "pravilnik", Category = "Документи", Summary = "Актуален правилник за учебната година.", Status = ContentStatus.Published, PublishedAtUtc = now.AddDays(-20), UpdatedByUserId = adminUserId }
+            );
+            await db.SaveChangesAsync();
+            Console.WriteLine($"[SiteFlow] Demo client created: /site/{demoSlug}");
+        }
+
+        if (!await db.ClientMemberships.AnyAsync(x => x.ClientAccountId == client.Id && x.UserId == user.Id))
+        {
+            db.ClientMemberships.Add(new ClientMembership { ClientAccountId = client.Id, UserId = user.Id, ClientRole = ClientRoles.SiteOwner });
+            await db.SaveChangesAsync();
+        }
     }
 
     private static async Task EnsureRolesAsync(UserManager<ApplicationUser> userManager, ApplicationUser user, params string[] roles)

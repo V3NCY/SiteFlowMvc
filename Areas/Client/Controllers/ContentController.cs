@@ -11,7 +11,7 @@ using SiteFlow.ViewModels;
 
 namespace SiteFlow.Areas.Client.Controllers;
 
-[Area("Client"), Authorize(Roles = "Client")]
+[Area("Client"), Authorize(Roles = "Client"), RequiresService(RequiresServiceAttribute.ContentTypeFeature)]
 public class ContentController : Controller
 {
     private static readonly HashSet<string> DocumentExtensions = new(StringComparer.OrdinalIgnoreCase) { ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".zip" };
@@ -172,7 +172,7 @@ public class ContentController : Controller
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(userId)) return false;
         var role = await _db.ClientMemberships.Where(x => x.ClientAccountId == clientAccountId && x.UserId == userId).Select(x => x.ClientRole).FirstOrDefaultAsync();
-        return role is null || ClientRoles.CanEditContent(role);
+        return role is not null && ClientRoles.CanEditContent(role);
     }
 
     private async Task<bool> CanPublishAsync(int clientAccountId)

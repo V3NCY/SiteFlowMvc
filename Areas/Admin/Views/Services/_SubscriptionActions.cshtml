@@ -1,0 +1,86 @@
+@model ClientServiceSubscription
+@{
+    var returnUrl = ViewData["ReturnUrl"] as string ?? Context.Request.Path + Context.Request.QueryString;
+    var s = Model;
+    var isOneTime = s.BillingPeriod == BillingPeriods.OneTime;
+    var start = s.PaidThroughDate.HasValue && s.PaidThroughDate.Value.Date >= DateTime.Today.AddDays(-1) ? s.PaidThroughDate.Value.Date.AddDays(1) : DateTime.Today;
+    var suggestedThrough = BillingPeriods.NextPaidThrough(s.BillingPeriod, start);
+}
+<div class="svc-actions">
+    @if (s.Status == SubscriptionStatuses.Requested)
+    {
+        <form asp-area="Admin" asp-controller="Services" asp-action="Accept" method="post">
+            <input type="hidden" name="id" value="@s.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+            <button class="btn btn-light btn-sm" title="Приемете заявката и изпратете фактура">Приеми</button>
+        </form>
+    }
+    @if (s.Status is not (SubscriptionStatuses.Cancelled or SubscriptionStatuses.Rejected or SubscriptionStatuses.Completed))
+    {
+        <details class="svc-pop">
+            <summary class="btn btn-primary btn-sm">@(s.Status is SubscriptionStatuses.Active or SubscriptionStatuses.Cancelling ? "Удължи" : isOneTime ? "Платена" : "Платена → активирай")</summary>
+            <form asp-area="Admin" asp-controller="Services" asp-action="RecordPayment" method="post" class="form-stack">
+                <input type="hidden" name="id" value="@s.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                <label>Платено на<input class="input" type="date" name="paidOn" value="@DateTime.Today.ToString("yyyy-MM-dd")" /></label>
+                @if (!isOneTime)
+                {
+                    <label>Платено до<input class="input" type="date" name="paidThroughDate" value="@suggestedThrough?.ToString("yyyy-MM-dd")" /></label>
+                }
+                <label>Сума (@s.Currency)<input class="input" type="number" name="amount" step="0.01" min="0" value="@s.Price.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" /></label>
+                <label>Бележка<input class="input" name="note" placeholder="Фактура №, банков превод..." /></label>
+                <button class="btn btn-primary btn-sm">Запази</button>
+            </form>
+        </details>
+    }
+    @if (s.Status is SubscriptionStatuses.Active or SubscriptionStatuses.Cancelling)
+    {
+        <details class="svc-pop">
+            <summary class="btn btn-light btn-sm">Спри</summary>
+            <form asp-area="Admin" asp-controller="Services" asp-action="Suspend" method="post" class="form-stack">
+                <input type="hidden" name="id" value="@s.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                <label>Причина<input class="input" name="reason" placeholder="Неплатена фактура, по молба на клиента..." /></label>
+                <button class="btn btn-light btn-sm">Спри услугата</button>
+            </form>
+        </details>
+    }
+    @if (s.Status == SubscriptionStatuses.Suspended)
+    {
+        <form asp-area="Admin" asp-controller="Services" asp-action="Resume" method="post">
+            <input type="hidden" name="id" value="@s.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+            <button class="btn btn-light btn-sm">Възобнови</button>
+        </form>
+    }
+    @if (s.Status is SubscriptionStatuses.Requested or SubscriptionStatuses.AwaitingPayment)
+    {
+        <details class="svc-pop">
+            <summary class="btn btn-light btn-sm">Откажи</summary>
+            <form asp-area="Admin" asp-controller="Services" asp-action="Reject" method="post" class="form-stack">
+                <input type="hidden" name="id" value="@s.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                <label>Причина<input class="input" name="reason" /></label>
+                <button class="btn btn-light btn-sm">Откажи заявката</button>
+            </form>
+        </details>
+    }
+    else if (s.Status is SubscriptionStatuses.Active or SubscriptionStatuses.Cancelling or SubscriptionStatuses.Suspended)
+    {
+        <details class="svc-pop">
+            <summary class="btn btn-light btn-sm">Прекрати</summary>
+            <form asp-area="Admin" asp-controller="Services" asp-action="End" method="post" class="form-stack">
+                <input type="hidden" name="id" value="@s.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                <label>Причина<input class="input" name="reason" /></label>
+                <button class="btn btn-light btn-sm">Прекрати веднага</button>
+            </form>
+        </details>
+    }
+    @if (s.Events.Any())
+    {
+        <details class="svc-pop svc-history">
+            <summary class="btn btn-light btn-sm">История</summary>
+            <ul>
+                @foreach (var e in s.Events.OrderByDescending(x => x.CreatedAtUtc))
+                {
+                    <li><strong>@e.Action</strong>@if (e.Amount.HasValue) { <b>@e.Amount.Value.ToString("0.00") @e.Currency</b> }<small>@e.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @e.UserDisplayName</small>@if (!string.IsNullOrWhiteSpace(e.Details)) { <span>@e.Details</span> }</li>
+                }
+            </ul>
+        </details>
+    }
+</div>

@@ -38,6 +38,12 @@
             </div>
             <div class="builder-title-field"><label>Име на страница</label><input class="input" name="title" value="@Model.Page.Title" /></div>
             <div class="builder-top-actions">
+                <button class="btn btn-light builder-tools-toggle" type="button" data-builder-tools-toggle>☰ Инструменти</button>
+                <div class="builder-history-actions">
+                    <button type="button" data-builder-undo title="Назад" disabled>↶</button>
+                    <button type="button" data-builder-redo title="Напред" disabled>↷</button>
+                    <span data-builder-save-state>Запазено</span>
+                </div>
                 <select class="input" name="status"><option value="Draft" selected="@(Model.Page.Status == ContentStatus.Draft ? "selected" : null)">Чернова</option><option value="Published" selected="@(Model.Page.Status == ContentStatus.Published ? "selected" : null)">Публикувана</option></select>
                 <a class="btn btn-light" href="@publicPageUrl" target="_blank">Преглед</a>
                 @if (Model.IsSuperAdmin && Model.Website.ManagedProfile is not null && !string.IsNullOrWhiteSpace(Model.Website.Domain))
@@ -56,7 +62,8 @@
             </div>
         </header>
 
-        <aside class="builder-sidebar">
+        <aside class="builder-sidebar" id="builderSidebar">
+            <button class="builder-tools-close" type="button" data-builder-tools-close title="Затвори">×</button>
             @if (TempData["Toast"] is string toast)
             {
                 <div class="builder-toast">@toast</div>
@@ -140,19 +147,27 @@
                 </details>
             }
 
-            <h3>Блокове</h3>
-            <button type="button" class="builder-block-button" data-add-block="hero">Hero секция</button>
-            <button type="button" class="builder-block-button" data-add-block="text">Текст</button>
-            <button type="button" class="builder-block-button" data-add-block="image">Снимка</button>
-            <button type="button" class="builder-block-button" data-add-block="gallery">Галерия</button>
-            <button type="button" class="builder-block-button" data-add-block="video">Видео</button>
-            <button type="button" class="builder-block-button" data-add-block="files">Файлове</button>
-            <button type="button" class="builder-block-button" data-add-block="cards">Карти/услуги</button>
-            <button type="button" class="builder-block-button" data-add-block="columns">2 колони</button>
-            <button type="button" class="builder-block-button" data-add-block="quote">Цитат/послание</button>
-            <button type="button" class="builder-block-button" data-add-block="accordion">Въпроси</button>
-            <button type="button" class="builder-block-button" data-add-block="contact">Контакти</button>
-            <button type="button" class="builder-block-button" data-add-block="cta">Призив за действие</button>
+            <div class="builder-library-head"><h3>Блокове</h3><span data-block-count>17</span></div>
+            <input class="input builder-block-search" type="search" placeholder="Търси блок..." data-block-search />
+            <div class="builder-block-grid">
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="hero" data-block-label="hero начало заглавна">Hero секция</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="text" data-block-label="текст съдържание">Текст</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="image" data-block-label="снимка изображение">Снимка</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="gallery" data-block-label="галерия снимки">Галерия</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="video" data-block-label="видео">Видео</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="files" data-block-label="файлове документи">Файлове</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="cards" data-block-label="карти услуги предимства">Карти/услуги</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="columns" data-block-label="колони текст">2 колони</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="quote" data-block-label="цитат послание директор">Цитат</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="accordion" data-block-label="въпроси чзв">Въпроси</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="contact" data-block-label="контакти адрес телефон">Контакти</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="cta" data-block-label="призив бутон действие">Призив</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="news" data-block-label="новини публикации">Новини</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="events" data-block-label="събития календар">Събития</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="stats" data-block-label="статистика числа факти">Статистика</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="team" data-block-label="екип учители преподаватели">Екип</button>
+                <button type="button" class="builder-block-button" draggable="true" data-add-block="spacer" data-block-label="разстояние разделител">Разстояние</button>
+            </div>
 
             <h3 class="top-gap">Настройки</h3>
             <div class="builder-inspector" id="builderInspector">
@@ -179,6 +194,15 @@
 
                     <label>Заобляне</label>
                     <input type="range" min="0" max="30" value="18" data-inspector-radius />
+
+                    <label>Ширина</label>
+                    <select class="input" data-inspector-width>
+                        <option value="width-default">Стандартна</option>
+                        <option value="width-narrow">Тясна</option>
+                        <option value="width-wide">Широка</option>
+                    </select>
+
+                    <label class="builder-check"><input type="checkbox" data-inspector-shadow /> Сянка</label>
                 </div>
             </div>
 
@@ -210,6 +234,14 @@
                 </div>
             }
             <div class="site-editor-panel active" data-site-editor-panel="visual">
+                <div class="builder-format-bar" aria-label="Форматиране на текст">
+                    <button type="button" data-format-command="bold" title="Получер">B</button>
+                    <button type="button" data-format-command="italic" title="Курсив"><i>I</i></button>
+                    <button type="button" data-format-command="underline" title="Подчертан"><u>U</u></button>
+                    <button type="button" data-format-command="insertUnorderedList" title="Списък">☷</button>
+                    <button type="button" data-format-link title="Връзка">↗</button>
+                    <span>Избран блок: <strong data-selected-block-name>Няма</strong></span>
+                </div>
                 <div class="builder-device-bar">
                 <button type="button" class="active" data-builder-device="desktop">Десктоп</button>
                 <button type="button" data-builder-device="tablet">Таблет</button>

@@ -1,0 +1,142 @@
+@model PackagesIndexViewModel
+@using SiteFlow.Services
+@{
+    ViewData["Title"] = "Пакети и екстри";
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+}
+
+<div class="hero">
+    <div><h1>Пакети и екстри</h1><p>Пакетът по договор на всеки сайт (Старт, Стандарт, Стандарт+), заявките за корекции срещу годишния лимит и работата извън пакета за фактуриране.</p></div>
+    <div class="hero-actions"><a class="btn btn-light" asp-controller="Services" asp-action="Index">Допълнителни услуги</a></div>
+</div>
+
+<div class="payment-summary">
+    <div class="payment-summary-item paid"><span>Сайтове с пакет</span><strong>@Model.Packages.Count</strong><small>@string.Join(" · ", PackagePlans.All.Select(p => $"{p.Label} {Model.PlanCounts.GetValueOrDefault(p.Code)}"))</small></div>
+    <div class="payment-summary-item due-soon"><span>Месечни такси</span><strong>@Model.MonthlyTotal.ToString("0.00") €</strong><small>сума по договорите, без ДДС</small></div>
+    <a class="payment-summary-item overdue" asp-action="Index" asp-route-tab="corrections"><span>Отворени корекции</span><strong>@Model.OpenCorrections</strong><small>@(Model.LateCorrections > 0 ? $"{Model.LateCorrections} с изтекъл срок" : "в срок")</small></a>
+    <a class="payment-summary-item unknown" asp-action="Index" asp-route-tab="extras"><span>Екстри за плащане</span><strong>@Model.ExtrasUnpaid.ToString("0.00") €</strong><small>@Model.Extras.Count бр. извън пакета</small></a>
+</div>
+
+<section class="card payment-center">
+    <div class="payment-toolbar">
+        <div class="payment-tabs">
+            <a class="@(Model.Tab == "packages" ? "active" : "")" asp-action="Index" asp-route-tab="packages" asp-route-q="@Model.Query">Пакети (@Model.Packages.Count)</a>
+            <a class="@(Model.Tab == "corrections" ? "active" : "")" asp-action="Index" asp-route-tab="corrections" asp-route-q="@Model.Query">Корекции (@Model.Corrections.Count)</a>
+            <a class="@(Model.Tab == "extras" ? "active" : "")" asp-action="Index" asp-route-tab="extras" asp-route-q="@Model.Query">Екстри (@Model.Extras.Count)</a>
+            <a class="@(Model.Tab == "none" ? "active" : "")" asp-action="Index" asp-route-tab="none" asp-route-q="@Model.Query">Без пакет (@Model.WithoutPackage.Count)</a>
+        </div>
+        <form method="get" class="payment-search">
+            <input type="hidden" name="tab" value="@Model.Tab" />
+            <input class="input" type="search" name="q" value="@Model.Query" placeholder="Търси институция или домейн..." />
+            <button class="btn btn-light btn-sm">Търси</button>
+        </form>
+    </div>
+
+<div class="table-wrap">
+@if (Model.Tab == "packages")
+{
+    <table class="svc-table">
+        <thead><tr><th>Институция</th><th>Пакет</th><th>Такса</th><th>Договор</th><th>Корекции</th><th>Хостинг</th></tr></thead>
+        <tbody>
+        @foreach (var p in Model.Packages)
+        {
+            var u = Model.Usage.GetValueOrDefault(p.WebsiteId);
+            <tr class="site-row-link" data-href="@Url.Action("Dossier", "Websites", new { id = p.WebsiteId })#package">
+                <td><a asp-controller="Websites" asp-action="Dossier" asp-route-id="@p.WebsiteId" asp-fragment="package"><strong>@p.Website.ClientAccount.CompanyName</strong></a><small>@p.Website.Domain</small></td>
+                <td><span class="pkg-badge pkg-@p.Plan.ToLowerInvariant()">@PackagePlans.Label(p.Plan)</span></td>
+                <td>@p.MonthlyFee.ToString("0.00") €</td>
+                <td>@(string.IsNullOrWhiteSpace(p.ContractNumber) ? "—" : p.ContractNumber)<small>@(p.ContractDate.HasValue ? p.ContractDate.Value.ToString("dd.MM.yyyy") + (p.ContractEndDate.HasValue ? " – " + p.ContractEndDate.Value.ToString("dd.MM.yyyy") : "") : "без дата")</small></td>
+                <td class="@(u?.Exhausted == true ? "danger-text" : "")">@(u is null ? "—" : u.Unlimited ? $"{u.Used} / ∞" : $"{u.Used} / {u.Limit}")<small>срок @p.CorrectionSlaDays р.д.</small></td>
+                <td>@p.HostingGb GB</td>
+            </tr>
+        }
+        @if (!Model.Packages.Any()) { <tr><td colspan="6" class="empty">Няма сайтове с пакет.</td></tr> }
+        </tbody>
+    </table>
+}
+else if (Model.Tab == "corrections")
+{
+    <table class="svc-table">
+        <thead><tr><th>Институция</th><th>Заявка</th><th>Подадена</th><th>Срок</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var c in Model.Corrections)
+        {
+            <tr>
+                <td><a asp-controller="Websites" asp-action="Dossier" asp-route-id="@c.Website.Id" asp-fragment="package"><strong>@c.Website.ClientAccount.CompanyName</strong></a><small>@PackagePlans.Label(c.Package?.Plan)</small></td>
+                <td>@SitePackageService.MessageOf(c.Submission)<small>@c.Submission.SubmitterName</small>@if (c.OverLimit) { <span class="svc-status svc-requested">Извън пакета</span> }</td>
+                <td>@c.Submission.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                <td class="@(c.IsLate ? "danger-text" : "")">@(c.DueDate?.ToString("dd.MM.yyyy") ?? "—")@if (c.IsLate) { <small>просрочена</small> }</td>
+                <td>
+                    <div class="svc-actions">
+                        <form asp-action="ResolveCorrection" method="post" class="pkg-inline">
+                            <input type="hidden" name="id" value="@c.Submission.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                            @if (c.OverLimit) { <input class="input input-sm" type="number" name="minutes" min="1" placeholder="мин." /> }
+                            <button class="btn btn-primary btn-sm">Изпълнена</button>
+                        </form>
+                        <form asp-action="NotCounted" method="post"><input type="hidden" name="id" value="@c.Submission.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" /><button class="btn btn-light btn-sm">Не се брои</button></form>
+                    </div>
+                </td>
+            </tr>
+        }
+        @if (!Model.Corrections.Any()) { <tr><td colspan="5" class="empty">Няма отворени заявки за корекции.</td></tr> }
+        </tbody>
+    </table>
+}
+else if (Model.Tab == "extras")
+{
+    <table class="svc-table">
+        <thead><tr><th>Институция</th><th>Екстра</th><th>Време</th><th>Сума</th><th>Статус</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var e in Model.Extras)
+        {
+            <tr>
+                <td><a asp-controller="Websites" asp-action="Dossier" asp-route-id="@e.WebsiteId" asp-fragment="package"><strong>@e.ClientAccount.CompanyName</strong></a><small>@e.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy")</small></td>
+                <td>@e.Title<small>@ExtraKinds.Label(e.Kind)</small></td>
+                <td>@(e.Minutes.HasValue ? $"{e.Minutes} мин." : "—")</td>
+                <td>@e.Amount.ToString("0.00") €</td>
+                <td><span class="svc-status @ExtraStatuses.CssClass(e.Status)">@ExtraStatuses.Label(e.Status)</span></td>
+                <td>
+                    <div class="svc-actions">
+                        @foreach (var next in e.Status switch { ExtraStatuses.Open => new[] { ExtraStatuses.Invoiced, ExtraStatuses.Paid }, ExtraStatuses.Invoiced => new[] { ExtraStatuses.Paid }, _ => Array.Empty<string>() })
+                        {
+                            <form asp-action="UpdateExtra" method="post"><input type="hidden" name="id" value="@e.Id" /><input type="hidden" name="status" value="@next" /><input type="hidden" name="returnUrl" value="@returnUrl" /><button class="btn btn-light btn-sm">@ExtraStatuses.Label(next)</button></form>
+                        }
+                        @if (e.Status == ExtraStatuses.ToEstimate)
+                        {
+                            <form asp-action="UpdateExtra" method="post" class="pkg-inline"><input type="hidden" name="id" value="@e.Id" /><input type="hidden" name="status" value="@ExtraStatuses.Open" /><input type="hidden" name="returnUrl" value="@returnUrl" /><input class="input input-sm" type="number" name="minutes" min="1" placeholder="мин." required /><button class="btn btn-primary btn-sm">Оцени</button></form>
+                        }
+                    </div>
+                </td>
+            </tr>
+        }
+        @if (!Model.Extras.Any()) { <tr><td colspan="6" class="empty">Няма неплатени екстри.</td></tr> }
+        </tbody>
+    </table>
+}
+else
+{
+    <table class="svc-table">
+        <thead><tr><th>Институция</th><th>Домейн</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var w in Model.WithoutPackage)
+        {
+            <tr class="site-row-link" data-href="@Url.Action("Dossier", "Websites", new { id = w.Id })#package">
+                <td><strong>@w.ClientAccount.CompanyName</strong></td>
+                <td>@(string.IsNullOrWhiteSpace(w.Domain) ? "—" : w.Domain)</td>
+                <td><a class="btn btn-primary btn-sm" asp-controller="Websites" asp-action="Dossier" asp-route-id="@w.Id" asp-fragment="package">Задай пакет</a></td>
+            </tr>
+        }
+        @if (!Model.WithoutPackage.Any()) { <tr><td colspan="3" class="empty">Всички сайтове имат пакет.</td></tr> }
+        </tbody>
+    </table>
+}
+</div>
+</section>
+
+<script>
+document.addEventListener('click', (event) => {
+    const row = event.target.closest('tr.site-row-link');
+    if (!row || event.target.closest('a, button, form, input, select, label')) return;
+    location.href = row.dataset.href;
+});
+</script>

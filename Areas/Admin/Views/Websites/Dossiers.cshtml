@@ -1,8 +1,10 @@
+@inject SiteFlow.Services.IContractTerminationService TerminationLookup
 @model List<Website>
 @{
     ViewData["Title"] = "Досиета";
     var realSites = Model.Count(x => x.ManagedProfile is not null);
     var attentionSites = Model.Count(x => x.Status is WebsiteStatus.Warning or WebsiteStatus.Critical);
+    var openTerminations = await TerminationLookup.GetOpenByWebsiteAsync();
 }
 
 <div class="hero dossiers-hero">
@@ -43,6 +45,7 @@
                 <div class="dossier-list-detail dossier-list-last-scan"><span>Последна проверка</span><strong>@(site.LastScanAtUtc?.ToLocalTime().ToString("dd.MM.yyyy, HH:mm") ?? "Няма проверка")</strong></div>
                 <div class="dossier-list-actions">
                     @if (site.ManagedProfile is not null) { <span class="real-site-badge">Реален сайт</span> }
+                    @if (openTerminations.TryGetValue(site.Id, out var siteTermination)) { <a class="term-badge" asp-action="Dossier" asp-route-id="@site.Id" asp-fragment="termination" title="Договорът спира на @siteTermination.EffectiveDate.ToString("dd.MM.yyyy")">Предизвестие · @siteTermination.EffectiveDate.ToString("dd.MM")</a> }
                     <form asp-action="ToggleMonitoring" method="post" class="dossier-monitor-quick">
                         <input type="hidden" name="id" value="@site.Id" />
                         <input type="hidden" name="returnTo" value="Dossiers" />

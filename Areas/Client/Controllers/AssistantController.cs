@@ -10,7 +10,7 @@ using SiteFlow.ViewModels;
 
 namespace SiteFlow.Areas.Client.Controllers;
 
-[Area("Client"), Authorize(Roles = "Client")]
+[Area("Client"), Authorize(Roles = "Client"), RequiresService(ServiceFeatures.Assistant)]
 public class AssistantController : Controller
 {
     private readonly ApplicationDbContext _db;

@@ -38,7 +38,9 @@ public class PaymentsController : Controller
             rows = rows.Where(x => x.Profile.Website.ClientAccount.CompanyName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                                    x.Profile.Website.Domain.Contains(q, StringComparison.OrdinalIgnoreCase));
         }
-        if (!string.IsNullOrWhiteSpace(status) && status != "all") rows = rows.Where(x => x.Status == status);
+        var terminations = await HttpContext.RequestServices.GetRequiredService<SiteFlow.Services.IContractTerminationService>().GetOpenByWebsiteAsync();
+        if (status == "notice") rows = rows.Where(x => terminations.ContainsKey(x.Profile.WebsiteId));
+        else if (!string.IsNullOrWhiteSpace(status) && status != "all") rows = rows.Where(x => x.Status == status);
 
         return View(new PaymentsViewModel
         {
@@ -48,7 +50,8 @@ public class PaymentsController : Controller
             PaidCount = allRows.Count(x => x.Status == "paid"),
             DueSoonCount = allRows.Count(x => x.Status == "due-soon"),
             OverdueCount = allRows.Count(x => x.Status == "overdue"),
-            UnknownCount = allRows.Count(x => x.Status == "unknown")
+            UnknownCount = allRows.Count(x => x.Status == "unknown"),
+            Terminations = terminations
         });
     }
 

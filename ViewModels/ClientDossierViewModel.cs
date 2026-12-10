@@ -17,6 +17,11 @@ public class ClientDossierViewModel
     public int CurrentStage { get; set; }
     public bool IsCompleted { get; set; }
     public DateTime? ProjectDeadlineUtc { get; set; }
+    public List<ClientServiceSubscription> Services { get; set; } = new();
+    public List<ServiceOffering> ServiceCatalog { get; set; } = new();
+    public int SiteCredentialCount { get; set; }
+    public ContractTermination? Termination { get; set; }
+    public SitePackageCardViewModel PackageCard { get; set; } = new();
 }
 
 public class ClientDossierActivityViewModel
